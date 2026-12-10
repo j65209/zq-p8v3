@@ -119,7 +119,7 @@
         (g.t === 'v' ? '<i class="igp-ic">▶</i>' : g.t === 'c' ? '<i class="igp-ic">❐</i>' : '') + '</a>';
     }).join('') + '</div>';
     var foot = '<div class="igp-foot"><span>' + (sm.ig_found === 'search' ? '<span class="badge" title="' + esc(sm.ig_found_note || '') + '">검색으로 찾음</span> ' : '') + esc(fmt.ago ? fmt.ago(m.ig_at) : '') + ' 읽음</span>' +
-      '<a href="https://www.instagram.com/' + encodeURIComponent(u) + '/" target="_blank" rel="noopener">인스타그램에서 보기</a></div>';
+      '<span><a href="#" data-prof="' + esc(m.id) + '">분석 · 닮은 사람</a> · <a href="https://www.instagram.com/' + encodeURIComponent(u) + '/" target="_blank" rel="noopener">인스타그램에서 보기</a></span></div>';
     return '<div class="igp">' + head + body + grid + foot + '</div>';
   }
   function igpPlace(anchor) {
@@ -245,6 +245,148 @@
     if (BMP && !BMP.contains(e.target)) bmClose();
   }, true);
   window.addEventListener('hashchange', bmClose);
+
+  /* ---------- 12-10 사장님 "인플루언서 프로필에 분석도 넣어줘 · 닮은 사람도 찾아주고" — 상세 창 ---------- */
+  var PROF_COLS = COLS + ',ig_feed,ig_insight,ig_insight_at';
+  var PF = { id: null, el: null, mode: 'all', sellerOnly: false, bands: null, poll: null };
+  var GG_RE = /공구|공동구매|오픈\s*예정|마감\s*임박|마켓\s*오픈|프로필\s*링크|#광고|유료\s*광고/;
+  function pfClose() { if (PF.el) PF.el.remove(); PF.el = null; PF.id = null; clearInterval(PF.poll); document.body.classList.remove('m-sellers-pfopen'); }
+  function monthsBack(n) { var out = [], d = new Date(); d.setDate(1); for (var i = n - 1; i >= 0; i--) { var x = new Date(d.getFullYear(), d.getMonth() - i, 1); out.push(x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2)); } return out; }
+  function bars(vals, opts) {
+    var mx = Math.max.apply(null, vals.concat([1]));
+    return '<div class="pf-bars">' + vals.map(function (v, i) { return '<i class="' + (opts && opts.hi === i ? 'hi' : '') + '" style="height:' + Math.max(4, Math.round(v / mx * 100)) + '%" title="' + esc(opts && opts.tip ? opts.tip(v, i) : v) + '"></i>'; }).join('') + '</div>' +
+      (opts && opts.from ? '<div class="pf-barax"><span>' + esc(opts.from) + '</span><span>' + esc(opts.to || '') + '</span></div>' : '');
+  }
+  function mlabel(ym) { return Number(ym.slice(5)) + '월'; }
+  function pfStats(m) {
+    var feed = (m.ig_feed || []).slice().sort(function (a, b) { return b.at - a.at; });
+    if (!feed.length) return '<div class="pf-stat empty">' + (m.ig_private ? '비공개 계정이라 글을 볼 수 없어요' : '글 자료를 읽는 중이에요 · 1~2분') + '</div>';
+    var now = Date.now() / 1000, day = 86400, ms = monthsBack(6), lastD = new Date(feed[0].at * 1000), toLbl = (lastD.getMonth() + 1) + '.' + lastD.getDate() + '까지';
+    var ym = function (t) { var d = new Date(t * 1000); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); };
+    var perM = ms.map(function (k) { return feed.filter(function (p) { return ym(p.at) === k; }).length; });
+    var idle = Math.floor((now - feed[0].at) / day);
+    var span = Math.max(1, (feed[0].at - feed[feed.length - 1].at) / day), rate = feed.length > 1 ? Math.round((feed.length - 1) / span * 30) : 0;
+    var post = '<div class="pf-stat"><small>올린 글</small><div class="pf-sv">' + (idle >= 14 ? '<b>' + idle + '일째</b> 쉬는 중' : '한 달 <b>' + rate + '</b>개쯤') + '</div><div class="pf-ss">' + (idle >= 14 ? '그 전엔 한 달 ' + rate + '개쯤' : '마지막 글 ' + (idle ? idle + '일 전' : '오늘')) + '</div>' +
+      bars(perM, { from: mlabel(ms[0]), to: toLbl, tip: function (v, i) { return mlabel(ms[i]) + ' ' + v + '개'; } }) + '</div>';
+    var withL = feed.filter(function (p) { return p.l != null && !p.pin; });
+    var like;
+    if (!withL.length) like = '<div class="pf-stat"><small>좋아요</small><div class="pf-sv">숨김</div><div class="pf-ss">이 계정은 좋아요 수를 가려 뒀어요 · 댓글 글마다 ' + Math.round(feed.reduce(function (a, p) { return a + (p.cm || 0); }, 0) / feed.length) + '개</div></div>';
+    else {
+      var avg = Math.round(withL.reduce(function (a, p) { return a + p.l; }, 0) / withL.length);
+      var band = m.followers < 1e4 ? '1만 미만' : m.followers < 5e4 ? '1만~5만' : m.followers < 1e5 ? '5만~10만' : m.followers < 5e5 ? '10만~50만' : '50만 이상';
+      var b = (PF.bands || []).find(function (x) { return x.band === band; });
+      var chron = withL.slice(0, 12).reverse();
+      like = '<div class="pf-stat"><small>좋아요</small><div class="pf-sv">글마다 <b>' + num(avg) + '</b>개</div><div class="pf-ss">' + (b && b.n >= 5 ? '팔로워 ' + band + ' 보통 ' + num(b.med) + '개' : '참여율 ' + (m.followers ? (Math.round(avg / m.followers * 1000) / 10) + '%' : '–')) + '</div>' +
+        bars(chron.map(function (p) { return p.l; }), { from: mlabel(ym(chron[0].at)), to: toLbl, tip: function (v, i) { var d = new Date(chron[i].at * 1000); return (d.getMonth() + 1) + '.' + d.getDate() + ' ♥' + v; } }) + '</div>';
+    }
+    var gg = feed.filter(function (p) { return p.pp || GG_RE.test(p.cap || ''); });
+    var gg6 = gg.filter(function (p) { return now - p.at < 183 * day; });
+    var ggM = ms.map(function (k) { return gg.filter(function (p) { return ym(p.at) === k; }).length; });
+    var gong = '<div class="pf-stat"><small>공구 · 광고</small><div class="pf-sv">' + (gg6.length ? '최근 글 중 <b>' + gg6.length + '</b>개' : '흔적 <b>없음</b>') + '</div><div class="pf-ss">읽은 글 ' + feed.length + '개 중 · 협찬 표시 ' + feed.filter(function (p) { return p.pp; }).length + '개</div>' +
+      bars(ggM, { from: mlabel(ms[0]), to: toLbl, tip: function (v, i) { return mlabel(ms[i]) + ' ' + v + '개'; } }) + '</div>';
+    return post + like + gong;
+  }
+  function pfAnalysis(m) {
+    var a = m.ig_insight;
+    if (!a) return '<div class="pf-ana"><h2>' + esc(m.traits || '분석 중이에요') + '</h2><p class="muted">' + (m.ig_feed ? '맥미니가 글과 사진을 보고 분석하는 중이에요 · 몇 분 걸려요' : '인스타에서 프로필 · 글을 읽는 중이에요 · 1~2분 뒤 분석까지 채워져요') + '</p>' +
+      (m.bio ? '<p class="pf-bio">' + esc(m.bio) + '</p>' : '') + '</div>';
+    return '<div class="pf-ana"><h2>' + esc(a.title || '') + '</h2><p>' + esc(a.summary || '') + '</p>' +
+      ((a.themes || []).length ? '<div class="pf-chips">' + a.themes.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
+      '<dl class="pf-dl">' + ((a.brands || []).length ? '<dt>공구 · 협찬 브랜드</dt><dd>' + a.brands.map(esc).join(' · ') + '</dd>' : '') +
+      ((a.tone || []).length ? '<dt>사진 톤 · 연출</dt><dd>' + a.tone.map(esc).join(' · ') + '</dd>' : '') +
+      (a.voice ? '<dt>글 말투</dt><dd>' + esc(a.voice) + '</dd>' : '') +
+      ((a.words || []).length ? '<dt>자주 쓰는 글</dt><dd>' + a.words.map(esc).join(' · ') + '</dd>' : '') + '</dl>' +
+      '<div class="muted small">분석 ' + esc(fmt.ago ? fmt.ago(m.ig_insight_at) : '') + ' · 맥미니 오푸스가 소개 · 최근 글 · 사진을 보고 정리</div></div>';
+  }
+  function pfPhotos(m) {
+    var g = m.ig_grid || [], feed = m.ig_feed || [], last = feed.length ? new Date(Math.max.apply(null, feed.map(function (p) { return p.at; })) * 1000) : null;
+    return '<div class="pf-sech"><b>사진</b> <span>' + g.length + '장</span>' + (last ? ' · 최근 사진 <b>' + (last.getMonth() + 1) + '.' + last.getDate() + '</b>' : '') + ' · <span class="muted">누르면 인스타에서 보기</span></div>' +
+      (m.ig_private ? '<div class="pf-stat empty">비공개 계정입니다</div>' : '<div class="pf-photos">' + g.map(function (x) {
+        return '<a href="https://www.instagram.com/' + (x.t === 'v' ? 'reel' : 'p') + '/' + esc(x.code) + '/" target="_blank" rel="noopener">' + (x.img ? '<img src="' + esc(x.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + (x.t === 'v' ? '<i class="igp-ic">▶</i>' : x.t === 'c' ? '<i class="igp-ic">❐</i>' : '') + '</a>';
+      }).join('') + '</div>');
+  }
+  var SIM_MODES = [['all', '종합', '사진 · 주제 · 글 · 규모를 모두 본 닮은 계정'], ['theme', '테마', '다루는 주제가 겹치는 계정'], ['tone', '톤·연출', '사진 톤 · 연출이 닮은 계정'], ['words', '글', '글 형식 · 말투가 닮은 계정']];
+  async function pfSimilar(m) {
+    var box = PF.el && PF.el.querySelector('#pfSim'); if (!box) return;
+    var mode = SIM_MODES.find(function (x) { return x[0] === PF.mode; });
+    box.innerHTML = '<div class="pf-sech"><b>닮은 사람</b> <span id="pfSimN"></span> · <span class="muted">닮은 순 · 누르면 그 사람 화면으로</span></div>' +
+      '<div class="pf-tabs">' + SIM_MODES.map(function (x) { return '<button type="button" data-sim="' + x[0] + '" class="' + (x[0] === PF.mode ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="pf-simsub"><span class="muted small">지금: ' + esc(mode[2]) + '</span><label class="pf-tg"><input type="checkbox" data-simsel' + (PF.sellerOnly ? ' checked' : '') + '><span></span>우리 셀러만</label></div><div class="pf-sims"><div class="muted small">찾는 중…</div></div>';
+    if (demo()) { box.querySelector('.pf-sims').innerHTML = '<div class="muted small">예시 데이터에는 없어요</div>'; return; }
+    var id = m.id, r = await O.sb.rpc('cat_sm_similar', { p_id: id, p_mode: PF.mode, p_seller_only: PF.sellerOnly, p_n: 24 });
+    if (PF.id !== id) return;
+    var list = box.querySelector('.pf-sims');
+    if (r.error) { list.innerHTML = '<div class="muted small">닮은 사람을 찾지 못했어요: ' + esc(r.error.message) + '</div>'; return; }
+    var rows = (r.data || []).filter(function (x) { return x.score > 0; });
+    $('#pfSimN', box).innerHTML = '<b>' + rows.length + '</b>명';
+    if (!rows.length) { list.innerHTML = '<div class="muted small" style="padding:16px 0">' + (m.ig_insight ? '아직 비교할 분석된 사람이 적어요 · 분석이 쌓이면 늘어나요' : '이 사람 분석이 끝나면 닮은 사람이 나와요') + '</div>'; return; }
+    list.innerHTML = rows.map(function (x) {
+      var g = (x.grid || []).slice(0, 9);
+      return '<div class="pf-sim" data-prof="' + esc(x.id) + '"><div class="pf-simg">' + (g.length ? g.map(function (t) { return t.img ? '<img src="' + esc(t.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<i></i>'; }).join('') : '<div class="pf-simph">' + (x.ig_pic ? '<img src="' + esc(x.ig_pic) + '" alt="">' : '사진 읽는 중') + '</div>') + '</div>' +
+        '<div class="pf-simn">' + esc(x.ig_full_name || x.name || x.ig) + (x.tier === 'seller' ? ' <span class="badge ok">우리 셀러</span>' : '') + bmBtn(x.id) + '</div>' +
+        '<div class="pf-simm">@' + esc(x.ig) + ' · 팔로워 ' + short(x.followers) + '</div><div class="pf-simw">' + esc(x.why || '') + '</div></div>';
+    }).join('');
+    bmLoad(rows);
+    // 사진이 아직 없는 닮은 사람은 맥미니에 먼저 읽어 달라고 (위 6명만)
+    rows.filter(function (x) { return !(x.grid || []).length; }).slice(0, 6).forEach(function (x) { O.sb.rpc('cat_sm_ig_want', { p_id: x.id }).then(function () {}, function () {}); });
+  }
+  async function pfLoad(id) {
+    var r = await O.sb.from('cat_sellers_master').select(PROF_COLS).eq('id', id).maybeSingle();
+    return r && r.data;
+  }
+  function pfRender(m) {
+    if (!PF.el) return;
+    var a = m.ig_insight || {}, u = m.ig;
+    PF.el.querySelector('.pf-in').innerHTML =
+      '<div class="pf-head"><div class="pf-pic">' + (m.ig_pic ? '<img src="' + esc(m.ig_pic) + '" alt="" referrerpolicy="no-referrer">' : '<span>' + esc(((m.name || u || '?')[0] || '?').toUpperCase()) + '</span>') + '</div>' +
+      '<div class="pf-hm"><h1>' + esc(m.ig_full_name || m.name || u || '') + '</h1><div class="pf-hs">' + (u ? '<a href="https://www.instagram.com/' + encodeURIComponent(u) + '/" target="_blank" rel="noopener">@' + esc(u) + ' ↗</a> · ' : '') + '팔로워 ' + short(m.followers) + (m.tier === 'seller' ? ' · <span class="badge ok">우리 셀러</span>' : '') + ((m.src_meta || {}).ig_found === 'search' ? ' · <span class="badge" title="' + esc(m.src_meta.ig_found_note || '') + '">검색으로 찾음</span>' : '') + '</div>' +
+      '<div class="pf-tags">' + (m.fields || []).map(function (f) { return '<span>' + esc(f) + '</span>'; }).join('') + (a.kind ? '<span class="ol">계정 종류 · ' + esc(a.kind) + '</span>' : '') + '</div></div>' +
+      '<div class="pf-acts">' + (u ? '<a class="btn" href="https://www.instagram.com/' + encodeURIComponent(u) + '/" target="_blank" rel="noopener">인스타그램에서 보기 ↗</a>' : '') +
+      '<button type="button" class="btn pf-save" data-bm="' + esc(m.id) + '">' + BM_SVG + '<span>그룹에 저장</span></button>' +
+      '<a class="btn pri" href="#/offers">제안 쓰기</a><button type="button" class="pf-x" data-pfx aria-label="닫기">×</button></div></div>' +
+      '<div class="pf-top">' + pfAnalysis(m) + '<div class="pf-stats">' + pfStats(m) + '</div></div>' +
+      '<div class="pf-bottom"><div>' + pfPhotos(m) + '</div><div id="pfSim"></div></div>';
+    bmLoad([m]);
+    pfSimilar(m);
+  }
+  async function openProf(id) {
+    igpHide(); bmClose();
+    if (!PF.el) {
+      PF.el = document.createElement('div'); PF.el.className = 'm-sellers-pf';
+      PF.el.innerHTML = '<div class="pf-bg" data-pfx></div><div class="pf-panel"><div class="pf-in"><div class="muted" style="padding:40px">불러오는 중…</div></div></div>';
+      document.body.appendChild(PF.el); document.body.classList.add('m-sellers-pfopen');
+      PF.el.addEventListener('click', function (e) {
+        if (e.target.closest('[data-pfx]')) return pfClose();
+        var t = e.target.closest('[data-sim]'); if (t) { PF.mode = t.dataset.sim; var m0 = IGC[PF.id]; if (m0) pfSimilar(m0); return; }
+      });
+      PF.el.addEventListener('change', function (e) { if (e.target.closest('[data-simsel]')) { PF.sellerOnly = e.target.checked; var m0 = IGC[PF.id]; if (m0) pfSimilar(m0); } });
+    }
+    PF.id = id; PF.el.querySelector('.pf-panel').scrollTop = 0;
+    if (IGC[id]) pfRender(IGC[id]);
+    if (demo()) return;
+    if (!PF.bands) O.sb.rpc('cat_sm_like_bands').then(function (r) { PF.bands = (r && r.data) || []; if (PF.id && IGC[PF.id]) PF.el && PF.el.querySelector('.pf-stats') && (PF.el.querySelector('.pf-stats').innerHTML = pfStats(IGC[PF.id])); });
+    var m = await pfLoad(id); if (!m || PF.id !== id) return;
+    IGC[id] = m; pfRender(m);
+    clearInterval(PF.poll);
+    if (!m.ig_insight || !m.ig_feed) {
+      if (!m.ig_feed || !m.ig_at) O.sb.rpc('cat_sm_ig_want', { p_id: id }).then(function () {}, function () {});
+      var n = 0; PF.poll = setInterval(async function () {
+        if (++n > 40 || PF.id !== id) return clearInterval(PF.poll);
+        var x = await pfLoad(id); if (!x || PF.id !== id) return;
+        var changed = !!x.ig_feed !== !!IGC[id].ig_feed || !!x.ig_insight !== !!IGC[id].ig_insight;
+        IGC[id] = x; if (changed) pfRender(x);
+        if (x.ig_insight) clearInterval(PF.poll);
+      }, 15000);
+    }
+  }
+  document.addEventListener('click', function (e) {
+    var p = e.target.closest && e.target.closest('[data-prof]');
+    if (!p || e.target.closest('[data-bm]') || e.target.closest('input')) return;
+    e.preventDefault(); e.stopPropagation();
+    openProf(p.getAttribute('data-prof'));
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && PF.el) pfClose(); });
+  window.addEventListener('hashchange', pfClose);
 
   function srcBadges(a) { return (a || []).map(function (s) { return '<span class="badge">' + esc(s) + '</span>'; }).join(' '); }
   function fieldBadges(m, empty) {
@@ -636,8 +778,8 @@
     IGC[m.id] = m;
     var f = (m.fields || [])[0], k = f ? ((FIELDS.indexOf(f) % 8) + 8) % 8 : 7;
     var letter = esc(((m.name || m.ig || '?').trim()[0] || '?').toUpperCase());
-    if (m.ig_pic) return '<div class="m-sellers-av has-pic" data-igp="' + esc(m.id) + '" style="background:' + AV_BG[k] + '"><img src="' + esc(m.ig_pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' + '<span>' + letter + '</span></div>';
-    return '<div class="m-sellers-av" data-igp="' + esc(m.id) + '" style="background:' + AV_BG[k] + '">' + letter + '</div>';
+    if (m.ig_pic) return '<div class="m-sellers-av has-pic" data-igp="' + esc(m.id) + '" data-prof="' + esc(m.id) + '" style="background:' + AV_BG[k] + '"><img src="' + esc(m.ig_pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' + '<span>' + letter + '</span></div>';
+    return '<div class="m-sellers-av" data-igp="' + esc(m.id) + '" data-prof="' + esc(m.id) + '" style="background:' + AV_BG[k] + '">' + letter + '</div>';
   }
   function meta(m) { return m.src_meta || {}; }
   function stat(v, l) { return '<span><b class="num">' + v + '</b><small>' + l + '</small></span>'; }
@@ -652,7 +794,7 @@
         var mm = meta(m);
         return '<div class="m-sellers-irow' + (IF.sel[m.id] ? ' on' : '') + '" data-card="' + esc(m.id) + '">' +
           '<input type="checkbox" data-ck="' + esc(m.id) + '"' + (IF.sel[m.id] ? ' checked' : '') + ' aria-label="고르기">' + avatar(m) +
-          '<div class="m-sellers-iinfo"><div class="m-sellers-iname"><b data-igp="' + esc(m.id) + '">' + esc(m.name || m.ig || '') + '</b>' + bmBtn(m.id) + (m.tier === 'seller' ? '<span class="badge ok">우리 셀러</span>' : '') + igCell(m) + '</div>' +
+          '<div class="m-sellers-iinfo"><div class="m-sellers-iname"><b data-igp="' + esc(m.id) + '" data-prof="' + esc(m.id) + '">' + esc(m.name || m.ig || '') + '</b>' + bmBtn(m.id) + (m.tier === 'seller' ? '<span class="badge ok">우리 셀러</span>' : '') + igCell(m) + '</div>' +
           '<div class="m-sellers-itags">' + fieldBadges(m, true) + '</div>' +
           '<p class="m-sellers-itr">' + (m.traits ? esc(m.traits) : m.bio ? '<span class="muted">' + esc(m.bio.slice(0, 60)) + '</span>' : '<span class="muted">소개 글 없음</span>') + '</p></div>' +
           '<div class="m-sellers-istats">' + stat(short(m.followers), '팔로워') + stat(mm.avg_like != null ? short(mm.avg_like) : '–', '평균 좋아요') + stat(fmt.pct(m.er), '참여율') + stat(mm.ad_pct != null ? mm.ad_pct + '%' : '–', '광고 비율') + stat(gonggu(m), '공구') + '</div>' +
@@ -664,7 +806,7 @@
     }
     box.innerHTML = '<div class="card m-sellers-cardwrap">' + head + '<div class="m-sellers-cards">' + IF.rows.map(function (m) {
       return '<label class="m-sellers-card' + (IF.sel[m.id] ? ' on' : '') + '" data-card="' + esc(m.id) + '"><input type="checkbox" data-ck="' + esc(m.id) + '"' + (IF.sel[m.id] ? ' checked' : '') + '>' +
-        avatar(m) + '<div class="m-sellers-cn"><b data-igp="' + esc(m.id) + '">' + esc(m.name || m.ig || '') + bmBtn(m.id) + '</b><small>' + igCell(m) + '</small></div>' +
+        avatar(m) + '<div class="m-sellers-cn"><b data-igp="' + esc(m.id) + '" data-prof="' + esc(m.id) + '">' + esc(m.name || m.ig || '') + bmBtn(m.id) + '</b><small>' + igCell(m) + '</small></div>' +
         '<div class="m-sellers-cs"><span><b class="num">' + short(m.followers) + '</b>팔로워</span><span><b class="num">' + fmt.pct(m.er) + '</b>참여율</span><span><b class="num">' + gonggu(m) + '</b>공구</span></div>' +
         '<div class="m-sellers-ct">' + fieldBadges(m, true) + (m.tier === 'seller' ? '<span class="badge ok">우리 셀러</span>' : '') + '</div>' +
         (m.traits ? '<p class="m-sellers-bio m-sellers-trait">' + esc(m.traits) + '</p>' : m.bio ? '<p class="m-sellers-bio">' + esc(m.bio.slice(0, 80)) + '</p>' : '') + '</label>';
