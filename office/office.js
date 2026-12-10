@@ -8,6 +8,9 @@
   var MODULES = ['sellers', 'settle', 'vendor'];                     // mod-<이름>.js · .css 를 불러옴 (없으면 건너뜀). 전자계약 'contract' 는 꺼 둠 (12-10 사장님)
   var SITE = 'https://brightbeed.kr';
   var GROUPS = [['catalog', '카탈로그'], ['seller', '셀러'], ['gonggu', '공동구매'], ['vendor', '벤더팀'], ['contract', '계약']];
+  var HOME_URL = 'https://ws.beaduniverse.kr/';   // 홈 = 오피스앱 첫 화면
+  var HIDE_NAV = ['settle'];   // 사이드바에서만 숨김 (주소 #/settle · 정산서 기록은 그대로). 12-10 사장님 "정산 카테고리는 필요없을듯"
+
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
@@ -15,6 +18,7 @@
 
   /* ---------- 아이콘 ---------- */
   var IC = {
+    home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v11a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     box: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
@@ -136,8 +140,9 @@
   };
   function renderNav() {
     var cur = parsed().path[0];
-    $('#sideNav').innerHTML = GROUPS.map(function (g) {
-      var list = mods.filter(function (m) { return (m.group || 'catalog') === g[0]; }).sort(function (a, b) { return (a.order || 50) - (b.order || 50); });
+    // 12-10 사장님 "홈 버튼 만들어줘" → 오피스앱 첫 화면 (벤더 전산은 오피스앱 '벤더팀' 버튼으로 새 탭에서 열림)
+    $('#sideNav').innerHTML = '<a class="nav nav-home" href="' + HOME_URL + '" title="홈 · 오피스앱 첫 화면">' + icon('home') + '<span>홈</span></a>' + GROUPS.map(function (g) {
+      var list = mods.filter(function (m) { return (m.group || 'catalog') === g[0] && HIDE_NAV.indexOf(m.id) < 0; }).sort(function (a, b) { return (a.order || 50) - (b.order || 50); });
       if (!list.length) return '';
       return '<div class="sec">' + esc(g[1]) + '</div>' + list.map(function (m) {
         var n = 0; try { n = m.badge ? m.badge() : 0; } catch (e) { n = 0; }
