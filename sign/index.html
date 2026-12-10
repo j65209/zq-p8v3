@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>전자계약 서명 · 브라이트비드</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1e2a5a">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="stylesheet" href="sign.css?v=202612101">
+</head>
+<body>
+<header class="s-top">
+  <div class="s-brand"><img src="../favicon.svg" alt=""><span>브라이트비드 <small>전자계약</small></span></div>
+  <span class="s-state" id="stateBadge" hidden></span>
+</header>
+
+<main class="s-main" id="main">
+  <div class="s-loading" id="loading"><div class="s-spin"></div><p>계약서를 불러오고 있어요</p></div>
+</main>
+
+<!-- 서명 창 (아래에서 올라옴) -->
+<div class="s-sheet-bg" id="sheetBg" hidden></div>
+<section class="s-sheet" id="sheet" hidden aria-modal="true" role="dialog" aria-labelledby="sheetTitle">
+  <div class="s-grip"></div>
+  <div class="s-sheet-h"><h2 id="sheetTitle">서명하기</h2><button class="s-x" type="button" id="sheetClose" aria-label="닫기">✕</button></div>
+  <div class="s-sheet-b">
+    <label class="s-field"><span>이름<b>*</b></span><input id="signName" maxlength="50" autocomplete="name" placeholder="실명을 적어 주세요"></label>
+    <div id="extraFields"></div>
+    <div class="s-field"><span>서명<b>*</b></span>
+      <div class="s-tabs" role="tablist">
+        <button type="button" class="on" data-tab="draw" role="tab">직접 그리기</button>
+        <button type="button" data-tab="image" role="tab">서명 이미지 올리기</button>
+      </div>
+      <div class="s-pad" data-pane="draw">
+        <canvas id="pad" aria-label="서명 칸"></canvas>
+        <span class="s-pad-hint" id="padHint">여기에 손가락이나 마우스로 서명해 주세요</span>
+        <button type="button" class="s-clear" id="padClear">지우기</button>
+      </div>
+      <div class="s-upload" data-pane="image" hidden>
+        <label class="s-drop"><input type="file" id="signFile" accept="image/png,image/jpeg,image/webp"><span id="signFileLabel">PNG · JPG 이미지 (1MB 이하)</span></label>
+        <img id="signPreview" alt="" hidden>
+      </div>
+    </div>
+    <label class="s-agree"><input type="checkbox" id="agree"><span>위 계약 내용을 모두 확인했으며, 전자서명이 자필 서명과 같은 효력을 가지는 것에 동의합니다.</span></label>
+    <p class="s-err" id="signErr" hidden></p>
+  </div>
+  <div class="s-sheet-f"><button class="s-btn pri big" type="button" id="signSubmit">서명 완료</button></div>
+</section>
+
+<div class="s-toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="../assets/db.js?v=202612101"></script>
+<script src="contract-core.js?v=202612101"></script>
+<script src="sign.js?v=202612101"></script>
+</body>
+</html>
