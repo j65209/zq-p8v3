@@ -247,7 +247,7 @@
   /* =====================================================================
      데이터
      ===================================================================== */
-  var S = { products: [], brands: [], cats: [], links: [], stats: {}, views: [], props: [], demoLinks: false, demoProducts: false, colsMissing: false };
+  var S = { sync: null, products: [], brands: [], cats: [], links: [], stats: {}, views: [], props: [], demoLinks: false, demoProducts: false, colsMissing: false };
 
   async function load() {
     var r = await Promise.all([
@@ -258,12 +258,15 @@
       sb.from('cat_links').select('*').is('deleted_at', null).order('created_at', { ascending: false }),
       sb.from('cat_link_stats').select('*'),
       sb.from('cat_link_visits').select('link_id,product_id,created_at').not('product_id', 'is', null).order('created_at', { ascending: false }).limit(10000),
-      sb.from('cat_proposals').select('*').order('requested_at', { ascending: false })
+      sb.from('cat_proposals').select('*').order('requested_at', { ascending: false }),
+      sb.from('cat_sync_status').select('*').eq('name', 'blogpay').maybeSingle()
     ]);
     [0, 1, 2].forEach(function (i) { if (r[i].error) { console.warn(r[i].error); toast('상품 정보를 다 불러오지 못했어요', true); } });
     S.products = r[0].data || []; S.brands = r[1].data || []; S.cats = r[2].data || [];
     S.colsMissing = isMissingTable(r[3].error);
-    var linkErr = r.slice(4).map(function (x) { return x.error; }).filter(Boolean);
+    S.sync = r[8].error ? null : r[8].data;            // 표가 없거나 기록이 없으면 동기화 줄을 숨김
+    if (r[8].error && !isMissingTable(r[8].error)) console.warn(r[8].error);
+    var linkErr = r.slice(4, 8).map(function (x) { return x.error; }).filter(Boolean);
     S.demoLinks = linkErr.some(isMissingTable);
     if (!S.demoLinks && linkErr.length) { console.warn(linkErr); toast('링크 정보를 다 불러오지 못했어요', true); }
     banner(S.demoLinks || S.colsMissing ? '데이터 표 준비 중 — 사장님이 SQL 을 실행하면 켜져요 (지금은 예시 데이터)' : '', 'tables');
@@ -288,6 +291,17 @@
   function commLabel(p) { var c = commRange(p); if (!c) return ''; return c[0] === c[1] ? '수수료 ' + fmt.pct(c[1]) : '수수료 최대 ' + fmt.pct(c[1]); }
   function soldout(p) { var o = opts(p); return (o.length && o.every(function (x) { return x.soldout; })) || p.stock === 0; }
   function brandOf(p) { if (p.brand) return p.brand; var b = S.brands.find(function (x) { return x.id === p.brand_id; }); return b ? b.name : ''; }
+  function isBp(p) { return p.source === 'blogpay'; }
+  var BP_TAG = '<span class="badge bp">블로그페이</span>';
+  /* 블로그페이 연동 줄 (cat_sync_status · 맥미니가 2분마다). 실패면 빨간 글씨로 message, 15분 넘게 소식 없으면 주황 */
+  function syncLine() {
+    var x = S.sync; if (!x) return '';
+    var min = x.ran_at ? (Date.now() - new Date(x.ran_at)) / 60000 : Infinity;
+    var c = x.counts || {}, n = c.products != null ? c.products : (c.goods != null ? c.goods : null);
+    if (x.ok === false) return '<div class="sync bad">' + icon('alert') + '<span><b>블로그페이 연동 실패</b> · ' + esc(fmt.ago(x.ran_at)) + (x.message ? ' · ' + esc(x.message) : '') + '</span></div>';
+    return '<div class="sync' + (min > 15 ? ' warn' : '') + '"><i class="dot"></i><span>블로그페이 연동 · 마지막 동기화 ' + esc(fmt.ago(x.ran_at)) +
+      (n != null ? ' · 상품 ' + esc(n) + '개' : '') + (min > 15 ? ' · 동기화가 멈춘 것 같아요' : '') + '</span></div>';
+  }
   function imgOf(p) { return (p.images || [])[0] || ''; }
   function catalogProducts() { return S.demoProducts ? SAMPLE : S.products.filter(function (p) { return p.visible !== false && named(p); }); }
   function productById(id) { return S.products.find(function (p) { return p.id === id; }) || SAMPLE.find(function (p) { return p.id === id; }); }
@@ -320,6 +334,7 @@
     el.innerHTML =
       '<div class="head"><div><h1>브라이트비드 상품 카탈로그</h1><p>공동구매 진행이 가능한 상품을 확인해 보세요</p></div>' +
       '<div class="acts"><a class="btn" href="#/links"><i data-i="link"></i>링크 관리</a><button class="btn pri" type="button" id="newLink"><i data-i="plus"></i>링크 만들기</button></div></div>' +
+      syncLine() +
       (S.demoProducts ? '<div class="notice">' + icon('alert') + '아직 등록된 상품이 없어 예시 상품으로 채운 미리보기예요. 상품 관리에서 상품을 넣으면 바뀌어요.</div>' : '') +
       '<div class="toolbar"><div class="chips" id="catChips"></div><span class="grow"></span><span class="muted small" id="catCount"></span></div>' +
       '<div class="grid" id="catGrid"></div>';
@@ -346,7 +361,7 @@
     var sp = salePrice(p), lp = listPrice(p), rate = lp && sp && lp > sp ? Math.round((1 - sp / lp) * 100) : 0, so = soldout(p), u = imgOf(p);
     return '<button class="pcard" type="button" data-pid="' + esc(p.id) + '">' +
       '<div class="pimg' + (so ? ' so' : '') + '">' + (u ? '<img alt="" loading="lazy" src="' + esc(u) + '">' : icon('image')) +
-      '<div class="tags">' + (p.popular ? '<span class="badge hot">인기</span>' : '') + (p.badge ? '<span class="badge pri">' + esc(p.badge) + '</span>' : '') + '</div></div>' +
+      '<div class="tags">' + (p.popular ? '<span class="badge hot">인기</span>' : '') + (p.badge ? '<span class="badge pri">' + esc(p.badge) + '</span>' : '') + (isBp(p) ? BP_TAG : '') + '</div></div>' +
       '<div class="pbody"><span class="br">' + esc(brandOf(p) || ' ') + '</span><span class="nm">' + esc(p.name) + '</span>' +
       '<div class="price">' + (rate ? '<s>' + fmt.won(lp) + '</s>' : '') + '<span>' + (rate ? '<span class="rate">' + rate + '%</span> ' : '') + '<b>' + fmt.won(sp) + '</b></span></div>' +
       (commLabel(p) ? '<span class="comm">' + esc(commLabel(p)) + '</span>' : '') + '</div></button>';
@@ -720,21 +735,32 @@
      5) 상품 관리
      ===================================================================== */
   OFFICE.register({ id: 'products', group: 'catalog', order: 3, title: '상품 관리', icon: 'box', routes: ['products'], render: renderProducts });
-  var pm = { q: '' };
+  var pm = { q: '', src: '' };   // src: '' 전체 · 'bp' 블로그페이 · 'own' 직접 등록
   function renderProducts(el) {
     el.innerHTML = '<div class="head"><div><h1>상품 관리</h1><p>카탈로그에 보이는 상품 · 옵션별 가격 · 배송 조건을 고쳐요</p></div>' +
       '<div class="acts"><button class="btn pri" type="button" id="newProd"><i data-i="plus"></i>상품 추가</button></div></div>' +
+      syncLine() +
       (S.colsMissing ? '<div class="notice">' + icon('alert') + '옵션별 가격 · 배송 · 인기 칸이 아직 데이터에 없어요. 사장님이 SQL(office-catalog.sql)을 실행하면 저장돼요.</div>' : '') +
+      '<div class="toolbar"><div class="chips" id="pmSrc"></div></div>' +
       '<div class="card" id="pmBody"></div>';
+    var nBp = S.products.filter(isBp).length;
+    $('#pmSrc').innerHTML = [['', '전체', S.products.length], ['bp', '블로그페이', nBp], ['own', '직접 등록', S.products.length - nBp]].map(function (c) {
+      return '<button class="chip' + (c[0] === pm.src ? ' on' : '') + '" type="button" data-src="' + c[0] + '">' + c[1] + '<em>' + c[2] + '</em></button>';
+    }).join('');
+    $('#pmSrc').onclick = function (e) { var b = e.target.closest('[data-src]'); if (!b) return; pm.src = b.dataset.src; $$('.chip', this).forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     $('#newProd').onclick = function () { openEdit(null); };
     OFFICE.onSearch(function (q) { pm.q = q; draw(); }, '상품 이름 · 브랜드 검색');
     pm.q = '';
     function draw() {
-      var list = S.products.filter(function (p) { return !pm.q || ((p.name || '') + ' ' + brandOf(p)).toLowerCase().indexOf(pm.q) >= 0; });
+      var list = S.products.filter(function (p) {
+        if (pm.src === 'bp' && !isBp(p)) return false;
+        if (pm.src === 'own' && isBp(p)) return false;
+        return !pm.q || ((p.name || '') + ' ' + brandOf(p)).toLowerCase().indexOf(pm.q) >= 0;
+      });
       if (!S.products.length) { $('#pmBody').innerHTML = '<div class="empty"><b>아직 상품이 없어요</b>[상품 추가]로 첫 상품을 넣어 주세요</div>'; return; }
       $('#pmBody').innerHTML = '<div class="tbl-wrap"><table class="tbl stackable"><thead><tr><th>상품</th><th>카테고리</th><th class="r">판매가</th><th class="r">옵션</th><th>수수료</th><th class="c">인기</th><th class="c">노출</th><th class="r"></th></tr></thead><tbody>' +
         (list.map(function (p) {
-          return '<tr data-pid="' + esc(p.id) + '"' + (p.visible === false ? ' class="dim"' : '') + '><td class="first"><div class="cell">' + thumb(p) + '<div class="stack"><b>' + esc(p.name || '(이름 없음)') + '</b><small>' + esc(brandOf(p)) + '</small></div></div></td>' +
+          return '<tr data-pid="' + esc(p.id) + '"' + (p.visible === false ? ' class="dim"' : '') + '><td class="first"><div class="cell">' + thumb(p) + '<div class="stack"><b>' + esc(p.name || '(이름 없음)') + '</b><small>' + (isBp(p) ? BP_TAG + ' ' : '') + esc(brandOf(p)) + '</small></div></div></td>' +
             '<td data-l="카테고리">' + (p.category ? '<span class="badge">' + esc(p.category) + '</span>' : '<span class="muted">–</span>') + '</td>' +
             '<td data-l="판매가" class="r num">' + fmt.won(salePrice(p)) + '</td>' +
             '<td data-l="옵션" class="r num">' + opts(p).length + '개</td>' +
@@ -791,6 +817,8 @@
     $('[data-sw="popular"]', f).setAttribute('aria-checked', String(!!v.popular));
     $('[data-sw="visible"]', f).setAttribute('aria-checked', String(v.visible !== false));
     $('#optRows').innerHTML = opts(v).map(optRowHtml).join('');
+    var bp = !!(p && isBp(p));
+    $('#editBpNote').hidden = !bp; $$('#editForm [data-bp]').forEach(function (el) { el.hidden = !bp; });
     drawImgs(); setDirty(false);
     $('#dlgEdit').showModal();
   }

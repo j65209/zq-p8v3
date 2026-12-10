@@ -9,7 +9,7 @@
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
-<link rel="stylesheet" href="office.css?v=202612101">
+<link rel="stylesheet" href="office.css?v=202612102">
 </head>
 <body class="locked">
 
@@ -100,6 +100,7 @@
 <dialog class="wide" id="dlgEdit"><form class="dlg" id="editForm" novalidate>
   <div class="dlg-h"><h2 id="editTitle">상품 수정</h2><button class="x" type="button" data-close><i data-i="x"></i></button></div>
   <div class="dlg-b">
+    <div class="notice bp-note" id="editBpNote" hidden>블로그페이에서 자동으로 들어온 상품이에요. 옵션 이름 · 판매가 · 품절 · 사진 · 배송비는 블로그페이에서 자동으로 맞춰져요 (여기서 고쳐도 다음 동기화 때 바뀌어요). 수수료 % · 소비자가 · 설명 · 카테고리는 여기서 고치면 그대로 남아요.</div>
     <fieldset class="fs"><legend>기본 정보</legend>
       <div class="row2">
         <div class="field"><label>브랜드</label><select class="input" name="brand_id" id="editBrand"></select></div>
@@ -108,11 +109,11 @@
       <div class="field"><label>상품명<span class="req">*</span></label><input class="input" name="name" required></div>
       <div class="field"><label>한 줄 설명</label><input class="input" name="summary"></div>
       <div class="row3">
-        <div class="field"><label>판매가 (원)</label><input class="input" name="price" type="number" min="0"></div>
+        <div class="field"><label>판매가 (원)<span class="bp-auto" data-bp hidden>블로그페이에서 자동으로 맞춰져요</span></label><input class="input" name="price" type="number" min="0"></div>
         <div class="field"><label>소비자가 (원, 할인 전)</label><input class="input" name="list_price" type="number" min="0"></div>
         <div class="field"><label>배지</label><input class="input" name="badge" placeholder="예: BEST"></div>
       </div>
-      <div class="field"><label>사진</label><div class="imgs" id="editImgs"></div></div>
+      <div class="field"><label>사진<span class="bp-auto" data-bp hidden>비어 있으면 블로그페이 사진으로 채워져요</span></label><div class="imgs" id="editImgs"></div></div>
       <div class="field"><label>요약 포인트 <span class="cnt">한 줄에 하나 · "제목 | 설명"</span></label><textarea class="input" name="points" placeholder="폭신한 퀼팅 | 여권과 카드를 흠집 없이 보관해요"></textarea></div>
       <div class="row2">
         <div class="sw-line"><button class="switch" type="button" data-sw="popular" aria-checked="false" aria-label="인기"></button>인기 상품</div>
@@ -120,12 +121,13 @@
       </div>
     </fieldset>
     <fieldset class="fs" style="margin-top:16px"><legend>옵션별 가격</legend>
+      <p class="bp-auto" data-bp hidden style="margin:-4px 0 10px">옵션 이름 · 판매가 · 품절은 블로그페이에서 자동으로 맞춰져요. 소비자가 · 수수료 % 는 옵션 이름이 같으면 그대로 남아요.</p>
       <div class="opt-ed"><table><thead><tr><th>옵션</th><th style="width:110px">소비자가</th><th style="width:110px">판매가</th><th style="width:80px">수수료 %</th><th style="width:50px">품절</th><th style="width:40px"></th></tr></thead><tbody id="optRows"></tbody></table></div>
       <button class="btn sm" type="button" id="optAdd"><i data-i="plus"></i>옵션 줄 추가</button>
     </fieldset>
     <fieldset class="fs" style="margin-top:16px"><legend>배송 · 반품</legend>
       <div class="row3">
-        <div class="field"><label>배송비 (원)</label><input class="input" name="ship_fee" type="number" min="0" placeholder="0 = 무료배송"></div>
+        <div class="field"><label>배송비 (원)<span class="bp-auto" data-bp hidden>블로그페이에서 자동으로 맞춰져요</span></label><input class="input" name="ship_fee" type="number" min="0" placeholder="0 = 무료배송"></div>
         <div class="field"><label>무료배송 조건 (원 이상)</label><input class="input" name="free_ship_over" type="number" min="0"></div>
         <div class="field"><label>단순변심 반품비 (왕복)</label><input class="input" name="return_fee" type="number" min="0"></div>
       </div>
@@ -152,6 +154,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="../assets/db.js?v=202612101"></script>
-<script src="office.js?v=202612101"></script>
+<script src="office.js?v=202612102"></script>
 </body>
 </html>
