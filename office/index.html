@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>브라이트비드 오피스</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="stylesheet" href="office.css?v=202612101">
+</head>
+<body class="locked">
+
+<!-- PIN 입장 (기존 관리자와 같은 PIN) -->
+<div class="gate" id="gate">
+  <form class="gate-card" id="gateForm" autocomplete="off" onsubmit="return false">
+    <img class="logo" src="../favicon.svg" alt="">
+    <h1>브라이트비드 오피스</h1>
+    <p>관리자 PIN 4자리를 입력하세요</p>
+    <div class="pin">
+      <input inputmode="numeric" maxlength="4" aria-label="PIN 1"><input inputmode="numeric" maxlength="4" aria-label="PIN 2"><input inputmode="numeric" maxlength="4" aria-label="PIN 3"><input inputmode="numeric" maxlength="4" aria-label="PIN 4">
+    </div>
+    <div class="gate-err" id="gateErr" hidden></div>
+  </form>
+</div>
+
+<div class="app" id="app" hidden>
+  <aside class="side">
+    <div class="brand"><img src="../favicon.svg" alt=""><span>브라이트비드<small>공구 오피스</small></span></div>
+    <nav id="sideNav"></nav>
+    <div class="foot">
+      <a class="nav" href="../admin.html"><i data-i="ext"></i><span>기존 관리자</span></a>
+      <button class="nav" id="sideToggle" type="button" title="메뉴 접기"><i data-i="chev"></i><span>메뉴 접기</span></button>
+      <button class="nav" id="logoutBtn" type="button" title="로그아웃"><i data-i="out"></i><span>로그아웃</span></button>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <label class="search"><i data-i="search"></i><input id="topSearch" type="search" placeholder="상품 이름 · 브랜드 검색" aria-label="검색"></label>
+      <div class="grow"></div>
+      <button class="btn ghost sm" id="refreshBtn" type="button" title="새로 불러오기"><i data-i="refresh"></i></button>
+      <div class="who"><span><b>관리자</b> · PIN 로그인</span><div class="dot-av">BB</div></div>
+    </header>
+    <div class="banner" id="banner" hidden></div>
+    <main class="view" id="view"></main>
+  </div>
+</div>
+
+<!-- 상품 상세 -->
+<dialog class="wide" id="dlgProduct"><div class="dlg">
+  <div class="dlg-h"><h2>상품 정보</h2><button class="x" type="button" data-close><i data-i="x"></i></button></div>
+  <div class="dlg-b" id="pdBody"></div>
+</div></dialog>
+
+<!-- 링크 만들기 -->
+<dialog id="dlgLink"><form class="dlg" id="linkForm" novalidate>
+  <div class="dlg-h"><h2>링크 만들기</h2><button class="x" type="button" data-close><i data-i="x"></i></button></div>
+  <div class="dlg-b">
+    <div class="field"><label>수신자명<span class="req">*</span><span class="cnt" data-cnt="recipient_name">0/100</span></label><input class="input" name="recipient_name" maxlength="100" placeholder="예: 홍길동 (인스타 @abc)" required></div>
+    <div class="row2">
+      <div class="field"><label>담당자명<span class="cnt" data-cnt="manager_name">0/50</span></label><input class="input" name="manager_name" maxlength="50"></div>
+      <div class="field"><label>담당자 연락처<span class="cnt" data-cnt="manager_phone">0/50</span></label><input class="input" name="manager_phone" maxlength="50" inputmode="tel"></div>
+    </div>
+    <p class="hint muted small" style="margin:-6px 0 14px">담당자명 · 연락처는 수신자에게 보여요.</p>
+    <div class="field"><label>수수료 % (선택)</label><input class="input" name="commission_rate" type="number" min="0" max="100" step="0.01" placeholder="예: 20"></div>
+    <div class="sw-line" style="margin:-4px 0 16px"><button class="switch" type="button" id="pubSwitch" aria-checked="false" aria-label="수신자에게 공개"></button>수수료를 수신자에게 공개</div>
+    <div class="field"><label>메모 (관리자만 봐요)<span class="cnt" data-cnt="memo">0/500</span></label><textarea class="input" name="memo" maxlength="500"></textarea></div>
+    <div class="gate-err" id="linkErr" hidden></div>
+  </div>
+  <div class="dlg-f"><button class="btn" type="button" data-close>취소</button><button class="btn pri" type="submit">링크 만들기</button></div>
+</form></dialog>
+
+<!-- 링크 만든 뒤 -->
+<dialog id="dlgLinkDone"><div class="dlg">
+  <div class="dlg-b" style="text-align:center;padding-top:30px">
+    <div class="done-ic"><i data-i="check"></i></div>
+    <h2 style="margin:0 0 4px;font-size:18px">링크가 만들어졌어요</h2>
+    <p class="muted" style="margin:0" id="doneWho"></p>
+    <div class="urlbox"><input class="input" id="doneUrl" readonly><button class="btn pri" type="button" id="doneCopy"><i data-i="copy"></i>복사</button></div>
+  </div>
+  <div class="dlg-f"><a class="btn" id="donePreview" target="_blank" rel="noopener"><i data-i="eye"></i>미리보기</a><button class="btn" type="button" data-close>닫기</button></div>
+</div></dialog>
+
+<!-- 제안서 답변 -->
+<dialog id="dlgAnswer"><form class="dlg" id="answerForm" novalidate>
+  <div class="dlg-h"><h2 id="answerTitle">제안서 답변</h2><button class="x" type="button" data-close><i data-i="x"></i></button></div>
+  <div class="dlg-b">
+    <p class="muted" id="answerWho" style="margin:0 0 14px"></p>
+    <div class="notice" id="answerHidden" hidden></div>
+    <div class="field"><label>수수료율 %<span class="req">*</span></label><input class="input" name="commission_rate" type="number" min="0" max="100" step="0.01" required></div>
+    <div class="field"><label>조건 메모<span class="cnt" data-cnt="condition_memo">0/1000</span></label><textarea class="input" name="condition_memo" maxlength="1000" placeholder="예: 공구 기간 7일 · 최소 50개 · 무료배송"></textarea></div>
+    <div class="gate-err" id="answerErr" hidden></div>
+  </div>
+  <div class="dlg-f"><button class="btn" type="button" data-close>취소</button><button class="btn pri" type="submit">답변 보내기</button></div>
+</form></dialog>
+
+<!-- 상품 편집 -->
+<dialog class="wide" id="dlgEdit"><form class="dlg" id="editForm" novalidate>
+  <div class="dlg-h"><h2 id="editTitle">상품 수정</h2><button class="x" type="button" data-close><i data-i="x"></i></button></div>
+  <div class="dlg-b">
+    <fieldset class="fs"><legend>기본 정보</legend>
+      <div class="row2">
+        <div class="field"><label>브랜드</label><select class="input" name="brand_id" id="editBrand"></select></div>
+        <div class="field"><label>카테고리</label><input class="input" name="category" list="catList" placeholder="목록에서 고르거나 새로 입력"><datalist id="catList"></datalist></div>
+      </div>
+      <div class="field"><label>상품명<span class="req">*</span></label><input class="input" name="name" required></div>
+      <div class="field"><label>한 줄 설명</label><input class="input" name="summary"></div>
+      <div class="row3">
+        <div class="field"><label>판매가 (원)</label><input class="input" name="price" type="number" min="0"></div>
+        <div class="field"><label>소비자가 (원, 할인 전)</label><input class="input" name="list_price" type="number" min="0"></div>
+        <div class="field"><label>배지</label><input class="input" name="badge" placeholder="예: BEST"></div>
+      </div>
+      <div class="field"><label>사진</label><div class="imgs" id="editImgs"></div></div>
+      <div class="field"><label>요약 포인트 <span class="cnt">한 줄에 하나 · "제목 | 설명"</span></label><textarea class="input" name="points" placeholder="폭신한 퀼팅 | 여권과 카드를 흠집 없이 보관해요"></textarea></div>
+      <div class="row2">
+        <div class="sw-line"><button class="switch" type="button" data-sw="popular" aria-checked="false" aria-label="인기"></button>인기 상품</div>
+        <div class="sw-line"><button class="switch" type="button" data-sw="visible" aria-checked="true" aria-label="노출"></button>카탈로그에 노출</div>
+      </div>
+    </fieldset>
+    <fieldset class="fs" style="margin-top:16px"><legend>옵션별 가격</legend>
+      <div class="opt-ed"><table><thead><tr><th>옵션</th><th style="width:110px">소비자가</th><th style="width:110px">판매가</th><th style="width:80px">수수료 %</th><th style="width:50px">품절</th><th style="width:40px"></th></tr></thead><tbody id="optRows"></tbody></table></div>
+      <button class="btn sm" type="button" id="optAdd"><i data-i="plus"></i>옵션 줄 추가</button>
+    </fieldset>
+    <fieldset class="fs" style="margin-top:16px"><legend>배송 · 반품</legend>
+      <div class="row3">
+        <div class="field"><label>배송비 (원)</label><input class="input" name="ship_fee" type="number" min="0" placeholder="0 = 무료배송"></div>
+        <div class="field"><label>무료배송 조건 (원 이상)</label><input class="input" name="free_ship_over" type="number" min="0"></div>
+        <div class="field"><label>단순변심 반품비 (왕복)</label><input class="input" name="return_fee" type="number" min="0"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>제주 추가 (원)</label><input class="input" name="jeju_fee" type="number" min="0"></div>
+        <div class="field"><label>도서산간 추가 (원)</label><input class="input" name="island_fee" type="number" min="0"></div>
+      </div>
+    </fieldset>
+    <fieldset class="fs" style="margin-top:16px"><legend>상세 설명</legend>
+      <div class="field"><textarea class="input" name="description_html" style="min-height:140px" placeholder="글 또는 HTML (이미지는 &lt;img src=&quot;…&quot;&gt;)"></textarea></div>
+    </fieldset>
+    <div class="gate-err" id="editErr" hidden></div>
+  </div>
+  <div class="dlg-f"><span class="dirty" id="editDirty" hidden><i data-i="alert"></i>저장되지 않은 변경사항이 있어요</span><button class="btn" type="button" data-close>닫기</button><button class="btn pri" type="submit">저장</button></div>
+</form></dialog>
+
+<!-- 확인 창 -->
+<dialog id="dlgConfirm"><div class="dlg">
+  <div class="dlg-b" style="padding-top:26px"><h2 style="margin:0 0 6px;font-size:17px" id="cfTitle"></h2><p class="muted" style="margin:0" id="cfBody"></p></div>
+  <div class="dlg-f"><button class="btn" type="button" id="cfNo">취소</button><button class="btn pri" type="button" id="cfYes">확인</button></div>
+</div></dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="../assets/db.js?v=202612101"></script>
+<script src="office.js?v=202612101"></script>
+</body>
+</html>
