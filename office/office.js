@@ -5,9 +5,9 @@
 (function () {
   'use strict';
 
-  var MODULES = ['sellers', 'settle'];                     // mod-<이름>.js · .css 를 불러옴 (없으면 건너뜀). 전자계약 'contract' 는 꺼 둠 (12-10 사장님)
+  var MODULES = ['sellers', 'settle', 'vendor'];                     // mod-<이름>.js · .css 를 불러옴 (없으면 건너뜀). 전자계약 'contract' 는 꺼 둠 (12-10 사장님)
   var SITE = 'https://brightbeed.kr';
-  var GROUPS = [['catalog', '카탈로그'], ['seller', '셀러'], ['gonggu', '공동구매'], ['contract', '계약']];
+  var GROUPS = [['catalog', '카탈로그'], ['seller', '셀러'], ['gonggu', '공동구매'], ['vendor', '벤더팀'], ['contract', '계약']];
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
@@ -207,7 +207,7 @@
       var pin = boxes.map(function (b) { return b.value; }).join('');
       if (pin.length < 4) return;
       boxes.forEach(function (b) { b.disabled = true; }); gateMsg('');
-      try { await BB.login(pin); enter(); } catch (err) {
+      try { await BB.login(pin); try { localStorage.setItem('bb_office_pin', pin); } catch (e2) { } enter(); } catch (err) {
         var info = err.info || {};
         gateMsg(info.error === 'locked' ? '여러 번 틀려서 잠겼어요. ' + (info.minutes || 15) + '분 뒤에 다시 해 주세요'
           : info.error === 'wrong' ? 'PIN이 맞지 않아요 (남은 기회 ' + info.left + '번)' : '로그인하지 못했어요. 잠시 후 다시 해 주세요');
@@ -235,6 +235,7 @@
   });
   $('#logoutBtn').addEventListener('click', async function () {
     if (!(await confirmBox('로그아웃할까요?', '다시 들어오려면 PIN 을 넣어야 해요.', '로그아웃'))) return;
+    try { ['bb_office_pin', 'bb_office_mpin', 'bb_office_me'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { }
     await BB.logout(); location.reload();
   });
   $('#refreshBtn').addEventListener('click', async function () { await load(); route(); toast('새로 불러왔어요'); });
