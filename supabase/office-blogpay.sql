@@ -81,6 +81,32 @@ drop policy if exists cat_sync_status_admin on public.cat_sync_status;
 create policy cat_sync_status_admin on public.cat_sync_status for select to authenticated using (public.cat_is_admin());
 
 -- 2) 상품 넣기 — p_goods: 수집기가 보낸 상품 배열 (칸 이름은 cat_bp_goods 와 같음)
+-- 12-10 사장님 "종료된 공구도 진행 중이라고 떠" — 블로그페이는 공구가 끝나도 상품을 안 내림(품절 · 그대로 둠)
+-- 블로그페이 공구 끝 = 내려감 · 품절 · (시작 14일 지남 + 최근 7일 주문 없음). 다시 팔리면(재입고 · 새 주문) 끝 날짜를 비움
+-- 끝 날짜 = 마지막 주문 날 (주문 기록이 없으면 시작일, 오늘 넘지 않음). 사람이 정한 status 는 건드리지 않음
+create or replace function public.gb_bp_sweep_end()
+returns int language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  with x as (
+    select c.id, c.end_date, c.start_date, b.is_show, b.is_soldout,
+      (select max(o.ordered_at) from public.gb_orders o where o.campaign_id = c.id and o.ship_status <> 'canceled') lo
+    from public.gb_campaigns c join public.cat_bp_goods b on b.good_num = c.bp_good_num
+    where c.source = 'blogpay' and c.deleted_at is null),
+  y as (
+    select id, end_date,
+      case when start_date > current_date and is_show then null
+           when not is_show or is_soldout or (start_date < current_date - 14 and coalesce(lo, start_date) < current_date - 7)
+             then least(current_date, greatest(start_date, coalesce(lo, start_date)))
+           else null end ne
+    from x)
+  update public.gb_campaigns c set end_date = y.ne from y
+  where c.id = y.id and c.end_date is distinct from y.ne;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.gb_bp_sweep_end() from public;
+
 --    p_full_since: 전체 훑기를 마칠 때 그 훑기의 시작 시각(첫 호출이 돌려준 at)을 넣으면, 그 뒤로 안 보인 상품은 판매 중지로 본다.
 drop function if exists public.cat_bp_ingest_goods(text, jsonb, boolean);
 create or replace function public.cat_bp_ingest_goods(p_secret text, p_goods jsonb, p_full_since timestamptz default null)
@@ -213,9 +239,7 @@ begin
         seller_id = coalesce(seller_id, v_sid), seller_name = coalesce(seller_name, left(best.seller, 100)),
         channel_url = best.url,
         start_date = coalesce(start_date, best.start_date, best.regist_date::date),
-        -- 블로그페이에서 내려가면 그날로 끝, 다시 올라오면 끝 날짜를 비움 (사람이 정한 status 는 건드리지 않음)
-        end_date = case when not best.is_show then coalesce(end_date, current_date)
-                        when source = 'blogpay' then null else end_date end,
+        -- 끝 날짜는 아래 gb_bp_sweep_end() 가 정함 (내려감 · 품절 · 조용해짐)
         items = case when jsonb_array_length(best.options) > 0 then
                   (select jsonb_agg(jsonb_build_object('product_id', best.product_id, 'product_name', best.base_name,
                      'option_name', o->>'name', 'gb_price', nullif(o->>'price', '')::int,
@@ -229,6 +253,7 @@ begin
     update public.cat_bp_goods set campaign_id = v_cid where good_num = best.good_num and campaign_id is distinct from v_cid;
   end loop;
 
+  perform public.gb_bp_sweep_end();
   return jsonb_build_object('at', t0, 'goods', n_goods, 'new_products', n_new_products, 'new_campaigns', n_new_campaigns, 'new_sellers', n_new_sellers);
 end $$;
 
@@ -251,6 +276,7 @@ begin
     where gb_orders.source = 'blogpay';
     n := n + 1;
   end loop;
+  perform public.gb_bp_sweep_end();
   return jsonb_build_object('orders', n, 'skipped', skipped);
 end $$;
 
