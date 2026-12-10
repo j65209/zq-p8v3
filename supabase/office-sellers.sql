@@ -53,6 +53,11 @@ create index if not exists cat_sm_ig on public.cat_sellers_master (ig);
 create index if not exists cat_sm_list on public.cat_sellers_master (tier, status) where deleted_at is null;
 create index if not exists cat_sm_cat on public.cat_sellers_master (cat, followers desc) where deleted_at is null;
 create index if not exists cat_sm_fol on public.cat_sellers_master (followers desc nulls last) where deleted_at is null;
+-- 12-10 오푸스 분석: 분야 꼬리표(리빙 · 육아 · 음식 · 건기식 …) + 특징 한 줄 — 맥미니 gonggu-analyze 가 채움
+alter table public.cat_sellers_master add column if not exists fields text[] not null default '{}';
+alter table public.cat_sellers_master add column if not exists traits text;
+alter table public.cat_sellers_master add column if not exists analyzed_at timestamptz;
+create index if not exists cat_sm_fields on public.cat_sellers_master using gin (fields) where deleted_at is null;
 
 create table if not exists public.cat_sellers_master_log (
   id bigserial primary key,
@@ -431,16 +436,16 @@ begin
   with raw as (
     select r.*, coalesce('ig:' || nullif(lower(trim(both '@' from r.ig)), ''), 'nm:' || nullif(lower(regexp_replace(coalesce(r.name, ''), '\s', '', 'g')), '')) as key
     from jsonb_to_recordset(coalesce(p_rows, '[]')) as r(ig text, name text, contact_name text, phone text, email text, platform text, youtube text, youtube_subs int,
-      followers int, er numeric, gender text, bio text, category_auto text, tier text, sources text[], deals int, last_deal text, last_contact_at timestamptz, src_meta jsonb)
+      followers int, er numeric, gender text, bio text, category_auto text, fields text[], traits text, analyzed_at timestamptz, tier text, sources text[], deals int, last_deal text, last_contact_at timestamptz, src_meta jsonb)
   ), src as (
     select distinct on (key) * from raw where key is not null order by key, coalesce(tier = 'seller', false) desc, followers desc nulls last
   )
   insert into public.cat_sellers_master as m (key, ig, name, contact_name, phone, email, platform, youtube, youtube_subs, followers, er, gender, bio, category_auto,
-    tier, status, sources, deals, last_deal, last_contact_at, src_meta, updated_by)
+    fields, traits, analyzed_at, tier, status, sources, deals, last_deal, last_contact_at, src_meta, updated_by)
   select key, nullif(lower(trim(both '@' from ig)), ''), left(name, 100), left(contact_name, 50), left(phone, 50), left(email, 120),
     case when platform in ('instagram','youtube','tiktok','blog','etc') then platform else 'instagram' end,
     youtube, youtube_subs, followers, er, gender, left(bio, 600), category_auto,
-    case when tier = 'seller' then 'seller' else 'influencer' end,
+    coalesce(fields, '{}'), left(traits, 80), analyzed_at, case when tier = 'seller' then 'seller' else 'influencer' end,
     case when coalesce(deals, 0) > 0 then '거래중' else '대기' end,
     coalesce(sources, '{}'), coalesce(deals, 0), last_deal, last_contact_at, coalesce(src_meta, '{}'), '수집기'
   from src
@@ -457,6 +462,9 @@ begin
     gender = coalesce(excluded.gender, m.gender),
     bio = coalesce(excluded.bio, m.bio),
     category_auto = coalesce(excluded.category_auto, m.category_auto),
+    fields = case when excluded.analyzed_at is not null or m.analyzed_at is null then excluded.fields else m.fields end,
+    traits = coalesce(excluded.traits, m.traits),
+    analyzed_at = coalesce(excluded.analyzed_at, m.analyzed_at),
     tier = case when m.tier = 'seller' or excluded.tier = 'seller' then 'seller' else 'influencer' end,
     status = case when not m.status_set and m.status = '대기' and excluded.deals > 0 then '거래중' else m.status end,
     sources = (select coalesce(array_agg(distinct s order by s), '{}') from unnest(m.sources || excluded.sources) s),
@@ -465,18 +473,30 @@ begin
     last_contact_at = greatest(m.last_contact_at, excluded.last_contact_at),
     src_meta = m.src_meta || excluded.src_meta,
     updated_by = '수집기'
-  where (m.ig, m.name, m.followers, m.er, m.bio, m.category_auto, m.tier, m.sources, m.deals, m.last_deal, m.last_contact_at, m.src_meta, m.email, m.phone, m.youtube_subs)
+  where (m.ig, m.name, m.followers, m.er, m.bio, m.category_auto, m.tier, m.sources, m.deals, m.last_deal, m.last_contact_at, m.src_meta, m.email, m.phone, m.youtube_subs, m.fields, m.traits, m.analyzed_at)
     is distinct from (coalesce(m.ig, excluded.ig), m.name, coalesce(excluded.followers, m.followers), coalesce(excluded.er, m.er), coalesce(excluded.bio, m.bio),
       coalesce(excluded.category_auto, m.category_auto), case when m.tier = 'seller' or excluded.tier = 'seller' then 'seller' else 'influencer' end,
       (select coalesce(array_agg(distinct s order by s), '{}') from unnest(m.sources || excluded.sources) s), greatest(m.deals, excluded.deals),
       greatest(m.last_deal, excluded.last_deal), greatest(m.last_contact_at, excluded.last_contact_at), m.src_meta || excluded.src_meta,
-      coalesce(m.email, excluded.email), coalesce(m.phone, excluded.phone), coalesce(excluded.youtube_subs, m.youtube_subs))
+      coalesce(m.email, excluded.email), coalesce(m.phone, excluded.phone), coalesce(excluded.youtube_subs, m.youtube_subs),
+      case when excluded.analyzed_at is not null or m.analyzed_at is null then excluded.fields else m.fields end,
+      coalesce(excluded.traits, m.traits), coalesce(excluded.analyzed_at, m.analyzed_at))
      or (not m.name_set and excluded.tier = 'seller' and excluded.name is not null and m.name is distinct from excluded.name);
   get diagnostics n = row_count;
   site := public._cat_sm_pull_site();
   update public.cat_sm_settings set import_at = now(), import_msg = left(coalesce(p_note, '') || ' · 바뀐 줄 ' || n || ' · 사이트 ' || site, 300) where id = 1;
   return jsonb_build_object('changed', n, 'site', site);
 end $$;
+
+-- 화면: 분야 꼬리표별 사람 수 (인플루언서 리스트 꼬리표 칩)
+create or replace function public.cat_sm_field_counts(p_tier text default null) returns table (field text, n bigint)
+language sql stable security definer set search_path = public as $$
+  select f, count(*) from public.cat_sellers_master m, unnest(m.fields) f
+  where public.cat_is_admin() and m.deleted_at is null and (p_tier is null or m.tier = p_tier)
+  group by f order by 2 desc
+$$;
+revoke all on function public.cat_sm_field_counts(text) from public, anon;
+grant execute on function public.cat_sm_field_counts(text) to authenticated;
 
 -- 발송기: 보낼 DM 꺼내기 — 스위치 켜짐 · 하루 한도 · 간격 · 제안이 '보내는 중' 일 때만.
 --   꺼낸 줄은 '보내는 중' — 2시간 넘게 결과가 없으면 '실패(확인 필요)'로 돌림. 자동으로 다시 보내지 않음(같은 DM 두 번 막기)

@@ -69,11 +69,31 @@ select.input.m-sellers-st { width: auto; min-width: 92px; padding: 5px 26px 5px 
   .m-sellers-fl { width: 100%; }
   .m-sellers-frow .chips { flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-bottom: 2px; }
   .m-sellers-frow .chip { flex: none; }
-  .m-sellers-sel select.input { flex: 1; min-width: 0; }
+  .m-sellers-sel select.input { flex: 1 1 calc(50% - 4px); min-width: 0; }
   .m-sellers-cards { grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; }
   .m-sellers-card { padding: 10px; gap: 6px; }
   .m-sellers-bio { display: none; }
   .m-sellers-sender { flex-direction: column; align-items: stretch; }
   .m-sellers-of { padding: 14px; }
   select.input.m-sellers-st { min-width: 0; }
+}
+
+/* 12-10 인플루언서 리스트: 분야 꼬리표 · 특징 */
+.m-sellers-fields { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+.m-sellers-f { font-weight: 600; }
+.m-sellers-f.f-0 { background: #e8f3ec; color: #1f6b3a; }
+.m-sellers-f.f-1 { background: #f3ecdf; color: #7a5413; }
+.m-sellers-f.f-2 { background: #fdeaf0; color: #a12a55; }
+.m-sellers-f.f-3 { background: #fff1e0; color: #a3530a; }
+.m-sellers-f.f-4 { background: #e7f1fb; color: #1d5a94; }
+.m-sellers-f.f-5 { background: #efeafb; color: #5a3aa3; }
+.m-sellers-f.f-6 { background: #e6f6f6; color: #17706f; }
+.m-sellers-f.f-7 { background: #f1f1f1; color: #555; }
+.m-sellers-tr { font-size: 12px; color: var(--ink-3); margin-top: 3px; line-height: 1.4; }
+.m-sellers-trc { font-size: 13px; color: var(--ink-2); min-width: 220px; max-width: 360px; line-height: 1.4; }
+.m-sellers-trait { color: var(--ink-2); }
+#ifFields .chips { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .m-sellers-trc { min-width: 0; max-width: none; }
+  .m-sellers-card .m-sellers-trait { display: -webkit-box; }
 }
