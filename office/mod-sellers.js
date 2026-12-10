@@ -21,7 +21,7 @@
   var FIELDS = ['리빙', '인테리어', '육아', '음식', '건기식', '다이어트·운동', '뷰티', '패션', '주얼리·잡화', '반려동물', '여행', '캠핑', '교육', '가전·테크', '공구', '일상'];
   var SITE = 'https://brightbeed.kr';
   var PAGE = 50;
-  var COLS = 'id,key,ig,name,contact_name,phone,email,platform,youtube,youtube_subs,followers,er,gender,bio,category,category_auto,cat,tier,status,manager,memo,tags,sources,deals,last_deal,last_contact_at,link_id,created_at,updated_at,deleted_at,fields,traits,analyzed_at';
+  var COLS = 'id,key,ig,name,contact_name,phone,email,platform,youtube,youtube_subs,followers,er,gender,bio,category,category_auto,cat,tier,status,manager,memo,tags,sources,deals,last_deal,last_contact_at,link_id,created_at,updated_at,deleted_at,src_meta,fields,traits,analyzed_at';
 
   /* ---------- 표 준비 · 예시 데이터 ---------- */
   var S = { missing: null, settings: null, groups: [], counts: {} };
@@ -41,7 +41,8 @@
         created_at: new Date(Date.now() - i * 86400e3).toISOString(), updated_at: new Date().toISOString(), deleted_at: null,
         fields: [['육아', '공구'], ['리빙', '음식'], ['건기식', '다이어트·운동'], ['뷰티'], ['패션', '주얼리·잡화'], ['육아', '교육'], ['음식', '리빙', '공구'], ['가전·테크'], ['여행', '일상'], ['반려동물'], ['리빙', '인테리어'], []][i],
         traits: ['30대 워킹맘 · 키즈템 공구 경험 많음', '신혼 살림 · 집밥 기록, 참여율 좋음', '홈트 · 건강식 루틴 공유', '뷰티 전공생 · 메이크업 리뷰', '데일리룩 · 액세서리 코디', '책육아 엄마 · 교구 추천', '집밥 · 살림템 공구 진행', '전자기기 언박싱 리뷰', '국내 여행 · 일상 브이로그', '강아지 두 마리와 일상', '작은 집 인테리어 · 수납', '소개 글 정보 부족'][i],
-        analyzed_at: i < 11 ? new Date().toISOString() : null
+        analyzed_at: i < 11 ? new Date().toISOString() : null,
+        src_meta: { avg_like: [420, 760, 1500, 2100, 5900, 950, 1450, 650, 4100, 1880, 2150, 610][i], ad_pct: [8, 12, 20, 35, 41, 5, 10, 22, 30, 6, 14, 0][i] }
       };
     });
     return {
@@ -105,6 +106,9 @@
     if (f.cat) q = q.eq('cat', f.cat);
     if (f.field === '_none') q = q.eq('fields', '{}');
     else if (f.field) q = q.contains('fields', [f.field]);
+    if (f.fields && f.fields.length) q = q.overlaps('fields', f.fields);
+    if (f.gender) q = q.eq('gender', f.gender);
+    if (f.gonggu === 'y') q = q.or('deals.gt.0,fields.cs.{공구}');
     if (f.plat === 'instagram') q = q.not('ig', 'is', null);
     else if (f.plat === 'youtube') q = q.or('platform.eq.youtube,youtube.not.is.null');
     else if (f.plat) q = q.eq('platform', f.plat);
@@ -114,6 +118,7 @@
       var t = f.text.replace(/[,()*%]/g, ' ').trim();
       if (t) q = q.or('name.ilike.*' + t + '*,ig.ilike.*' + t.replace(/^@/, '') + '*,contact_name.ilike.*' + t + '*,manager.ilike.*' + t + '*,bio.ilike.*' + t + '*' + (COLS.indexOf(NEW_COLS) > 0 ? ',traits.ilike.*' + t + '*' : ''));
     }
+    if (f.sort === 'reco') return q.order('deals', { ascending: false }).order('er', { ascending: false, nullsFirst: false }).order('followers', { ascending: false, nullsFirst: false }).order('id');
     var so = { recent: ['updated_at', false], followers: ['followers', false], contact: ['last_contact_at', false], deals: ['deals', false], name: ['name', true], er: ['er', false] }[f.sort || 'recent'];
     return q.order(so[0], { ascending: so[1], nullsFirst: false }).order('id');
   }
@@ -126,6 +131,9 @@
       if (f.cat && m.cat !== f.cat) return false;
       if (f.field === '_none' && (m.fields || []).length) return false;
       if (f.field && f.field !== '_none' && (m.fields || []).indexOf(f.field) < 0) return false;
+      if (f.fields && f.fields.length && !(m.fields || []).some(function (x) { return f.fields.indexOf(x) >= 0; })) return false;
+      if (f.gender && m.gender !== f.gender) return false;
+      if (f.gonggu === 'y' && !(m.deals > 0 || (m.fields || []).indexOf('공구') >= 0)) return false;
       if (f.plat === 'instagram' && !m.ig) return false;
       if (f.plat === 'youtube' && !(m.platform === 'youtube' || m.youtube)) return false;
       if (f.plat && f.plat !== 'instagram' && f.plat !== 'youtube' && m.platform !== f.plat) return false;
@@ -134,7 +142,7 @@
       if (f.text) { var t = f.text.toLowerCase().replace(/^@/, ''); if ([m.name, m.ig, m.contact_name, m.manager, m.bio, m.traits].join(' ').toLowerCase().indexOf(t) < 0) return false; }
       return true;
     });
-    var key = { recent: 'updated_at', followers: 'followers', contact: 'last_contact_at', deals: 'deals', name: 'name', er: 'er' }[f.sort || 'recent'];
+    var key = { reco: 'deals', recent: 'updated_at', followers: 'followers', contact: 'last_contact_at', deals: 'deals', name: 'name', er: 'er' }[f.sort || 'recent'];
     rows.sort(function (a, b) { var x = a[key], y = b[key]; if (x == null) return 1; if (y == null) return -1; return f.sort === 'name' ? String(x).localeCompare(String(y)) : (x < y ? 1 : x > y ? -1 : 0); });
     return rows;
   }
@@ -378,8 +386,10 @@
      12-10 사장님 "인플루언서 찾기 말고 그냥 인플루언서 리스트 대량으로 다 보이게 · 분석해서 리빙, 육아, 음식, 건기식 이런식으로 특징"
      → 모아 둔 사람 전체를 한 표에 200명씩(더 보기로 계속 붙음), 분야 꼬리표 칩(사람 수) · 특징 한 줄 칸 */
   var IF_SIZE = 200;
-  var IF = { f: { field: '', plat: '', band: '', er: '', sort: 'followers', text: '', tier: '' }, page: 0, rows: [], total: 0, view: 'table', sel: {}, counts: null };
-  try { IF.view = localStorage.getItem('m-sellers-view2') || 'table'; } catch (e) { IF.view = 'table'; }
+  // 12-10 사장님 "와이어디처럼 인플루언서 리스트" — 왼쪽 거름판(분야 여러 개 · 팔로워 · 참여율 · 성별 · 공구 경험) + 오른쪽 한 줄 프로필(숫자 칸 · 바로 담기)
+  var IF = { f: { fields: [], band: '', er: '', gender: '', gonggu: '', tier: '', plat: '', sort: 'reco', text: '' }, page: 0, rows: [], total: 0, view: 'list', sel: {}, counts: null };
+  try { IF.view = localStorage.getItem('m-sellers-view3') || 'list'; } catch (e) { IF.view = 'list'; }
+  var AV_BG = ['#e8f3ec', '#f3ecdf', '#fdeaf0', '#fff1e0', '#e7f1fb', '#efeafb', '#e6f6f6', '#f1f1f1'];
 
   async function loadFieldCounts() {
     if (demo()) {
@@ -390,44 +400,56 @@
     if (r.error) { console.warn('[인플루언서 분야 수]', r.error); IF.counts = null; return; }
     var o = {}; (r.data || []).forEach(function (x) { o[x.field] = Number(x.n) || 0; }); IF.counts = o;
   }
-  function fieldChips() {
+  function fieldBoxes() {
     var c = IF.counts || {};
-    var list = FIELDS.filter(function (f) { return !IF.counts || c[f] || IF.f.field === f; });
-    return chips('field', [['', '전체']].concat(list.map(function (f) { return [f, f + (IF.counts ? ' ' + num(c[f] || 0) : '')]; })).concat([['_none', '분석 전 · 분야 없음']]), IF.f.field);
+    return FIELDS.map(function (f) {
+      var on = IF.f.fields.indexOf(f) >= 0, n = c[f] || 0;
+      if (IF.counts && !n && !on) return '';
+      return '<label class="m-sellers-fbox' + (on ? ' on' : '') + '"><input type="checkbox" data-fld="' + esc(f) + '"' + (on ? ' checked' : '') + '><span class="dot f-' + ((FIELDS.indexOf(f) % 8) + 8) % 8 + '"></span>' + esc(f) + (IF.counts ? '<em class="num">' + num(n) + '</em>' : '') + '</label>';
+    }).join('');
   }
-  async function drawFieldChips() {
+  async function drawFieldBoxes() {
     await loadFieldCounts();
-    var row = $('#ifFields'); if (row) row.innerHTML = '<span class="m-sellers-fl">분야</span>' + fieldChips();
+    var box = $('#ifFields'); if (box) box.innerHTML = fieldBoxes();
   }
+  function sideHtml() {
+    return '<div class="m-sellers-sgrp"><div class="m-sellers-sh">분야 <small>여러 개 고르면 하나라도 맞는 사람</small></div><div class="m-sellers-fboxes" id="ifFields">' + fieldBoxes() + '</div></div>' +
+      '<div class="m-sellers-sgrp"><div class="m-sellers-sh">팔로워</div>' + chips('band', BANDS, IF.f.band) + '</div>' +
+      '<div class="m-sellers-sgrp"><div class="m-sellers-sh">참여율</div>' + chips('er', [['', '전체'], ['1', '1% 이상'], ['2', '2% 이상'], ['4', '4% 이상']], IF.f.er) + '</div>' +
+      '<div class="m-sellers-sgrp"><div class="m-sellers-sh">성별</div>' + chips('gender', [['', '전체'], ['여성', '여성'], ['남성', '남성']], IF.f.gender) + '</div>' +
+      '<div class="m-sellers-sgrp"><div class="m-sellers-sh">공구 경험</div>' + chips('gonggu', [['', '전체'], ['y', '공구 해 본 사람']], IF.f.gonggu) + '</div>' +
+      '<div class="m-sellers-sgrp"><div class="m-sellers-sh">구분 · 플랫폼</div><div class="m-sellers-sel">' +
+      '<select class="input" data-f="tier">' + opts([['', '셀러 + 인플루언서'], ['influencer', '인플루언서만'], ['seller', '우리 셀러만']], IF.f.tier) + '</select>' +
+      '<select class="input" data-f="plat">' + opts([['', '모든 플랫폼']].concat(PLATS), IF.f.plat) + '</select></div></div>' +
+      '<button class="btn sm ghost" type="button" data-act="ifreset" style="width:100%">조건 모두 풀기</button>';
+  }
+  function filterCount() { var f = IF.f; return f.fields.length + [f.band, f.er, f.gender, f.gonggu, f.tier, f.plat].filter(Boolean).length; }
 
   async function renderFind(el, p) {
     await ready();
     var tab = p.query.tab === 'groups' ? 'groups' : 'find';
     if (p.path[1]) return renderGroup(el, p.path[1]);
-    el.innerHTML = '<div class="head"><div><h1>인플루언서 리스트</h1><p>모아 둔 인플루언서 전체예요. 오푸스가 소개 글을 읽고 분야 꼬리표와 특징을 붙여요 — 체크해서 그룹에 담고 협업 제안을 보내요</p></div>' +
+    el.innerHTML = '<div class="head"><div><h1>인플루언서 리스트</h1><p>모아 둔 인플루언서 전체 — 오푸스가 소개 글을 읽고 분야 꼬리표와 특징을 붙여요. 마음에 드는 분을 그룹에 담아 협업 제안을 보내요</p></div>' +
       '<div class="acts"><button class="btn" type="button" data-act="ifcsv"><i data-i="down"></i>엑셀(CSV)</button><button class="btn" type="button" data-act="newgroup"><i data-i="plus"></i>새 그룹</button></div></div>' +
       '<div class="tabs"><a class="tab' + (tab === 'find' ? ' on' : '') + '" href="#/influencers">리스트</a><a class="tab' + (tab === 'groups' ? ' on' : '') + '" href="#/influencers?tab=groups">그룹</a></div>' +
       '<div id="ifBody"></div>';
     el.onclick = onFindClick;
     el.onchange = function (e) {
-      var s = e.target.closest('[data-f]'); if (s) { IF.f[s.dataset.f] = s.value; IF.page = 0; if (s.dataset.f === 'tier') drawFieldChips(); drawFind(); return; }
+      var fl = e.target.closest('[data-fld]');
+      if (fl) { var v = fl.dataset.fld, i = IF.f.fields.indexOf(v); if (fl.checked && i < 0) IF.f.fields.push(v); if (!fl.checked && i >= 0) IF.f.fields.splice(i, 1); fl.parentNode.classList.toggle('on', fl.checked); drawFind(); return; }
+      var s = e.target.closest('[data-f]'); if (s) { IF.f[s.dataset.f] = s.value; if (s.dataset.f === 'tier') drawFieldBoxes(); drawFind(); return; }
       var ck = e.target.closest('[data-ck]'); if (ck) { var id = ck.dataset.ck; if (ck.checked) IF.sel[id] = true; else delete IF.sel[id]; drawSelBar(); $$('[data-card="' + id + '"]').forEach(function (x) { x.classList.toggle('on', ck.checked); }); return; }
       var all = e.target.closest('[data-ckall]'); if (all) { IF.rows.forEach(function (m) { if (all.checked) IF.sel[m.id] = true; else delete IF.sel[m.id]; }); drawFindList(); drawSelBar(); }
     };
     if (tab === 'groups') { O.onSearch(null); drawGroups(); return; }
-    O.onSearch(function (q) { IF.f.text = q; IF.page = 0; drawFind(); }, '이름 · @아이디 · 소개 글 · 특징 검색');
-    $('#ifBody').innerHTML =
-      '<div class="card m-sellers-filters">' +
-      '<div class="m-sellers-frow" id="ifFields"><span class="m-sellers-fl">분야</span>' + fieldChips() + '</div>' +
-      '<div class="m-sellers-frow"><span class="m-sellers-fl">팔로워</span>' + chips('band', BANDS, IF.f.band) + '</div>' +
-      '<div class="m-sellers-frow m-sellers-sel"><select class="input" data-f="er">' + opts([['', '참여율 전체'], ['1', '참여율 1% 이상'], ['2', '참여율 2% 이상'], ['4', '참여율 4% 이상']], IF.f.er) + '</select>' +
-      '<select class="input" data-f="tier">' + opts([['', '셀러 + 인플루언서'], ['influencer', '인플루언서만'], ['seller', '우리 셀러만']], IF.f.tier) + '</select>' +
-      '<select class="input" data-f="plat">' + opts([['', '모든 플랫폼']].concat(PLATS), IF.f.plat) + '</select>' +
-      '<select class="input" data-f="sort">' + opts([['followers', '팔로워 많은 순'], ['er', '참여율 높은 순'], ['recent', '최근 바뀐 순'], ['contact', '최근 연락 순']], IF.f.sort) + '</select>' +
-      '<span style="flex:1"></span><div class="m-sellers-view">' +
-      '<button type="button" class="btn sm' + (IF.view === 'table' ? ' pri' : '') + '" data-view="table">표</button><button type="button" class="btn sm' + (IF.view === 'card' ? ' pri' : '') + '" data-view="card">카드</button></div></div></div>' +
-      '<div id="ifList"><div class="card empty">불러오는 중…</div></div><div class="m-sellers-selbar" id="ifSel" hidden></div>';
-    drawFieldChips();
+    O.onSearch(function (q) { IF.f.text = q; drawFind(); }, '이름 · @아이디 · 소개 글 · 특징 검색');
+    $('#ifBody').innerHTML = '<div class="m-sellers-ifwrap">' +
+      '<details class="card m-sellers-side" id="ifSide"' + (window.innerWidth > 760 ? ' open' : '') + '><summary>거름 조건 <span class="badge pri" id="ifFn"' + (filterCount() ? '' : ' hidden') + '>' + filterCount() + '</span></summary><div class="m-sellers-sbody">' + sideHtml() + '</div></details>' +
+      '<section class="m-sellers-main"><div class="m-sellers-topbar"><b id="ifTotal">–</b>' +
+      chips('sort', [['reco', '추천순'], ['followers', '팔로워 많은 순'], ['er', '참여율 높은 순'], ['deals', '공구 많은 순'], ['contact', '최근 연락 순']], IF.f.sort) +
+      '<span style="flex:1"></span><div class="m-sellers-view"><button type="button" class="btn sm' + (IF.view === 'list' ? ' pri' : '') + '" data-view="list">리스트</button><button type="button" class="btn sm' + (IF.view === 'card' ? ' pri' : '') + '" data-view="card">카드</button></div></div>' +
+      '<div id="ifList"><div class="card empty">불러오는 중…</div></div></section></div><div class="m-sellers-selbar" id="ifSel" hidden></div>';
+    drawFieldBoxes();
     drawFind();
   }
   async function drawFind(more) {
@@ -435,6 +457,8 @@
     var res = await fetchPage(IF.f, page, IF_SIZE);
     IF.page = page; IF.total = res.total;
     IF.rows = more ? IF.rows.concat(res.rows) : res.rows;
+    var t = $('#ifTotal'); if (t) t.textContent = '총 ' + num(res.total) + '명';
+    var fn = $('#ifFn'); if (fn) { fn.hidden = !filterCount(); fn.textContent = filterCount(); }
     drawFindList(); drawSelBar();
   }
   function moreBar() {
@@ -442,28 +466,36 @@
     return '<div class="tbl-foot"><span>' + num(IF.total) + '명 중 ' + num(IF.rows.length) + '명 보는 중</span><span style="flex:1"></span>' +
       (left > 0 ? '<button class="btn sm pri" type="button" data-act="ifmore">' + num(Math.min(left, IF_SIZE)) + '명 더 보기</button>' : '<span class="muted small">끝까지 다 봤어요</span>') + '</div>';
   }
+  function avatar(m) {
+    var f = (m.fields || [])[0], k = f ? ((FIELDS.indexOf(f) % 8) + 8) % 8 : 7;
+    return '<div class="m-sellers-av" style="background:' + AV_BG[k] + '">' + esc(((m.name || m.ig || '?').trim()[0] || '?').toUpperCase()) + '</div>';
+  }
+  function meta(m) { return m.src_meta || {}; }
+  function stat(v, l) { return '<span><b class="num">' + v + '</b><small>' + l + '</small></span>'; }
+  function gonggu(m) { return m.deals ? m.deals + '회' : (m.fields || []).indexOf('공구') >= 0 ? '있음' : '–'; }
   function drawFindList() {
     var box = $('#ifList'); if (!box) return;
     if (!IF.total) { box.innerHTML = '<div class="card empty"><b>조건에 맞는 사람이 없어요</b>거름 조건을 넓혀 보세요</div>'; return; }
     var allOn = IF.rows.length && IF.rows.every(function (m) { return IF.sel[m.id]; });
-    var head = '<div class="m-sellers-lhead"><label class="m-sellers-ck"><input type="checkbox" data-ckall' + (allOn ? ' checked' : '') + '> 보이는 사람 모두 고르기</label><span class="muted small">' + num(IF.total) + '명</span></div>';
-    if (IF.view === 'table') {
-      box.innerHTML = '<div class="card">' + head + '<div class="tbl-wrap"><table class="tbl stackable m-sellers-iftbl"><thead><tr><th></th><th>이름</th><th class="r">팔로워</th><th class="r">참여율</th><th>분야</th><th>특징</th><th>출처</th><th>마지막 연락</th></tr></thead><tbody>' +
-        IF.rows.map(function (m) {
-          return '<tr data-card="' + esc(m.id) + '" class="' + (IF.sel[m.id] ? 'on' : '') + '"><td data-l=""><input type="checkbox" data-ck="' + esc(m.id) + '"' + (IF.sel[m.id] ? ' checked' : '') + ' aria-label="고르기"></td>' +
-            '<td class="first"><div class="stack"><b>' + esc(m.name || m.ig || '') + (m.tier === 'seller' ? ' <span class="badge ok">우리 셀러</span>' : '') + '</b><small>' + igLink(m.ig) + '</small></div></td>' +
-            '<td data-l="팔로워" class="r num">' + short(m.followers) + '</td><td data-l="참여율" class="r num">' + fmt.pct(m.er) + '</td>' +
-            '<td data-l="분야">' + fieldBadges(m, true) + '</td>' +
-            '<td data-l="특징" class="m-sellers-trc">' + (m.traits ? esc(m.traits) : '<span class="muted small">' + (m.bio ? esc(m.bio.slice(0, 40)) : '–') + '</span>') + '</td>' +
-            '<td data-l="출처">' + srcBadges(m.sources) + '</td><td data-l="마지막 연락" class="nowrap">' + fmt.ago(m.last_contact_at) + '</td></tr>';
-        }).join('') + '</tbody></table></div>' + moreBar() + '</div>';
+    var head = '<div class="m-sellers-lhead"><label class="m-sellers-ck"><input type="checkbox" data-ckall' + (allOn ? ' checked' : '') + '> 보이는 사람 모두 고르기</label></div>';
+    if (IF.view === 'list') {
+      box.innerHTML = '<div class="card m-sellers-ilist">' + head + IF.rows.map(function (m) {
+        var mm = meta(m);
+        return '<div class="m-sellers-irow' + (IF.sel[m.id] ? ' on' : '') + '" data-card="' + esc(m.id) + '">' +
+          '<input type="checkbox" data-ck="' + esc(m.id) + '"' + (IF.sel[m.id] ? ' checked' : '') + ' aria-label="고르기">' + avatar(m) +
+          '<div class="m-sellers-iinfo"><div class="m-sellers-iname"><b>' + esc(m.name || m.ig || '') + '</b>' + (m.tier === 'seller' ? '<span class="badge ok">우리 셀러</span>' : '') + igLink(m.ig) + '</div>' +
+          '<div class="m-sellers-itags">' + fieldBadges(m, true) + '</div>' +
+          '<p class="m-sellers-itr">' + (m.traits ? esc(m.traits) : m.bio ? '<span class="muted">' + esc(m.bio.slice(0, 60)) + '</span>' : '<span class="muted">소개 글 없음</span>') + '</p></div>' +
+          '<div class="m-sellers-istats">' + stat(short(m.followers), '팔로워') + stat(mm.avg_like != null ? short(mm.avg_like) : '–', '평균 좋아요') + stat(fmt.pct(m.er), '참여율') + stat(mm.ad_pct != null ? mm.ad_pct + '%' : '–', '광고 비율') + stat(gonggu(m), '공구') + '</div>' +
+          '<div class="m-sellers-iact"><button class="btn sm" type="button" data-act="ifone" data-id="' + esc(m.id) + '">' + icon('users') + '담기</button>' +
+          (m.last_contact_at ? '<small class="muted">연락 ' + esc(fmt.ago(m.last_contact_at)) + '</small>' : '') + '</div></div>';
+      }).join('') + moreBar() + '</div>';
       return;
     }
     box.innerHTML = '<div class="card m-sellers-cardwrap">' + head + '<div class="m-sellers-cards">' + IF.rows.map(function (m) {
       return '<label class="m-sellers-card' + (IF.sel[m.id] ? ' on' : '') + '" data-card="' + esc(m.id) + '"><input type="checkbox" data-ck="' + esc(m.id) + '"' + (IF.sel[m.id] ? ' checked' : '') + '>' +
-        '<div class="m-sellers-av">' + esc(((m.name || m.ig || '?').trim()[0] || '?').toUpperCase()) + '</div>' +
-        '<div class="m-sellers-cn"><b>' + esc(m.name || m.ig || '') + '</b><small>' + igLink(m.ig) + '</small></div>' +
-        '<div class="m-sellers-cs"><span><b class="num">' + short(m.followers) + '</b>팔로워</span><span><b class="num">' + fmt.pct(m.er) + '</b>참여율</span></div>' +
+        avatar(m) + '<div class="m-sellers-cn"><b>' + esc(m.name || m.ig || '') + '</b><small>' + igLink(m.ig) + '</small></div>' +
+        '<div class="m-sellers-cs"><span><b class="num">' + short(m.followers) + '</b>팔로워</span><span><b class="num">' + fmt.pct(m.er) + '</b>참여율</span><span><b class="num">' + gonggu(m) + '</b>공구</span></div>' +
         '<div class="m-sellers-ct">' + fieldBadges(m, true) + (m.tier === 'seller' ? '<span class="badge ok">우리 셀러</span>' : '') + '</div>' +
         (m.traits ? '<p class="m-sellers-bio m-sellers-trait">' + esc(m.traits) + '</p>' : m.bio ? '<p class="m-sellers-bio">' + esc(m.bio.slice(0, 80)) + '</p>' : '') + '</label>';
     }).join('') + '</div>' + moreBar() + '</div>';
@@ -478,9 +510,11 @@
     var c = e.target.closest('[data-chips] .chip');
     if (c) { IF.f[c.parentNode.dataset.chips] = c.dataset.v; IF.page = 0; $$('.chip', c.parentNode).forEach(function (x) { x.classList.toggle('on', x === c); }); drawFind(); return; }
     var v = e.target.closest('[data-view]');
-    if (v) { IF.view = v.dataset.view; try { localStorage.setItem('m-sellers-view2', IF.view); } catch (er) { /* 저장 안 돼도 됨 */ } $$('[data-view]').forEach(function (x) { x.classList.toggle('pri', x === v); }); drawFindList(); return; }
+    if (v) { IF.view = v.dataset.view; try { localStorage.setItem('m-sellers-view3', IF.view); } catch (er) { /* 저장 안 돼도 됨 */ } $$('[data-view]').forEach(function (x) { x.classList.toggle('pri', x === v); }); drawFindList(); return; }
     var b = e.target.closest('[data-act]'); if (!b) return;
     var act = b.dataset.act;
+    if (act === 'ifone') return toGroup([b.dataset.id]);
+    if (act === 'ifreset') { IF.f = { fields: [], band: '', er: '', gender: '', gonggu: '', tier: '', plat: '', sort: IF.f.sort, text: IF.f.text }; $('.m-sellers-sbody').innerHTML = sideHtml(); drawFieldBoxes(); drawFind(); return; }
     if (act === 'ifmore') { b.disabled = true; b.textContent = '불러오는 중…'; return drawFind(true); }
     if (act === 'ifcsv') return exportCsv(b, IF.f, '인플루언서리스트_');
     if (act === 'selclear') { IF.sel = {}; drawFindList(); drawSelBar(); return; }

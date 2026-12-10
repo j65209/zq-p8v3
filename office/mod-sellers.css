@@ -97,3 +97,51 @@ select.input.m-sellers-st { width: auto; min-width: 92px; padding: 5px 26px 5px 
   .m-sellers-trc { min-width: 0; max-width: none; }
   .m-sellers-card .m-sellers-trait { display: -webkit-box; }
 }
+
+/* 12-10 "와이어디처럼": 왼쪽 거름판 + 한 줄 프로필 */
+.m-sellers-ifwrap { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; }
+.m-sellers-side { position: sticky; top: 76px; padding: 0; max-height: calc(100vh - 92px); overflow: auto; }
+.m-sellers-side > summary { list-style: none; cursor: pointer; padding: 14px 16px; font-weight: 700; display: flex; gap: 6px; align-items: center; border-bottom: 1px solid var(--line, #eee); }
+.m-sellers-side > summary::-webkit-details-marker { display: none; }
+.m-sellers-sbody { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 16px; }
+.m-sellers-sh { font-size: 12px; font-weight: 700; color: var(--ink-2); margin-bottom: 8px; }
+.m-sellers-sh small { font-weight: 400; color: var(--ink-3); margin-left: 4px; }
+.m-sellers-sgrp .chips { flex-wrap: wrap; }
+.m-sellers-sgrp .m-sellers-sel { flex-direction: column; align-items: stretch; }
+.m-sellers-sgrp .m-sellers-sel select.input { width: 100%; }
+.m-sellers-fboxes { display: flex; flex-direction: column; gap: 2px; }
+.m-sellers-fbox { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+.m-sellers-fbox:hover { background: var(--bg-2, #f5f6f8); }
+.m-sellers-fbox.on { background: var(--pri-bg, #eef1fb); font-weight: 600; }
+.m-sellers-fbox em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--ink-3); }
+.m-sellers-fbox .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.m-sellers-fbox .dot.f-0 { background: #2f9a57; } .m-sellers-fbox .dot.f-1 { background: #b07a1f; } .m-sellers-fbox .dot.f-2 { background: #d1457a; } .m-sellers-fbox .dot.f-3 { background: #e07a1a; }
+.m-sellers-fbox .dot.f-4 { background: #2f7cc4; } .m-sellers-fbox .dot.f-5 { background: #7a55d1; } .m-sellers-fbox .dot.f-6 { background: #1f9a98; } .m-sellers-fbox .dot.f-7 { background: #999; }
+.m-sellers-topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.m-sellers-topbar > b { font-size: 15px; }
+.m-sellers-irow { display: grid; grid-template-columns: 20px 48px minmax(0, 1fr) auto 84px; gap: 14px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--line, #eee); }
+.m-sellers-irow.on { background: var(--pri-bg, #eef1fb); }
+.m-sellers-irow .m-sellers-av { width: 48px; height: 48px; font-size: 18px; }
+.m-sellers-iinfo { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.m-sellers-iname { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.m-sellers-iname a { font-size: 13px; color: var(--ink-3); }
+.m-sellers-itr { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-sellers-istats { display: grid; grid-template-columns: repeat(5, 74px); gap: 4px; text-align: center; }
+.m-sellers-istats span { display: flex; flex-direction: column; gap: 2px; }
+.m-sellers-istats b { font-size: 15px; }
+.m-sellers-istats small { font-size: 11px; color: var(--ink-3); }
+.m-sellers-iact { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.m-sellers-ilist .tbl-foot { border-top: 1px solid var(--line, #eee); }
+@media (max-width: 1100px) { .m-sellers-istats { grid-template-columns: repeat(5, 60px); } }
+@media (max-width: 760px) {
+  .m-sellers-ifwrap { grid-template-columns: 1fr; gap: 10px; }
+  .m-sellers-side { position: static; max-height: none; }
+  .m-sellers-irow { grid-template-columns: 20px 40px minmax(0, 1fr) auto; gap: 10px; padding: 12px; }
+  .m-sellers-irow .m-sellers-av { width: 40px; height: 40px; font-size: 15px; }
+  .m-sellers-istats { grid-column: 2 / -1; grid-template-columns: repeat(5, 1fr); background: var(--bg-2, #f5f6f8); border-radius: 8px; padding: 6px 0; }
+  .m-sellers-iact { grid-column: 4; grid-row: 1; }
+  .m-sellers-iact small { display: none; }
+  .m-sellers-itr { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .m-sellers-topbar .chips { order: 3; width: 100%; overflow-x: auto; flex-wrap: nowrap; }
+  .m-sellers-topbar .chip { white-space: nowrap; flex: none; }
+}
