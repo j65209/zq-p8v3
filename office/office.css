@@ -358,3 +358,33 @@ tr.open .caret { transform: rotate(90deg); }
 .m-best-sel { min-width: 84px; height: 30px; font-size: 12px; }
 .m-best-sel.on { border-color: var(--pri); color: var(--pri); font-weight: 800; }
 .m-best-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* ---------- 휴대폰 맨 위 한 줄 + ☰ 메뉴판 (12-10 사장님 "모바일도 잘, 통계 위주로 봄") ---------- */
+.m-title, .m-btn { display: none; }
+@media (max-width: 860px) {
+  .side { flex-wrap: wrap; overflow: visible; height: 56px; padding: 0 8px 0 12px; gap: 4px; }
+  .side .brand { padding: 0; }
+  .side .brand img { width: 30px; height: 30px; }
+  .m-title { display: block; flex: 1; min-width: 0; line-height: 56px; font-weight: 800; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 6px; }
+  .m-btn { display: grid; place-items: center; width: 40px; height: 40px; border: 0; background: none; border-radius: 10px; color: var(--ink-2); }
+  .m-btn:active { background: var(--line-2); }
+  .m-btn svg { width: 20px; height: 20px; }
+  .side nav, .side .foot { display: none; }
+  body.m-nav-open { overflow: hidden; }
+  body.m-nav-open .side { position: fixed; inset: 0; height: auto; z-index: 60; align-content: flex-start; overflow-y: auto; padding-bottom: 24px; }
+  body.m-nav-open .side > .brand, body.m-nav-open .m-title, body.m-nav-open .m-btn { height: 56px; }
+  body.m-nav-open .side nav { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex: 0 0 100%; padding: 4px 2px 0; }
+  body.m-nav-open .side nav .sec { display: block !important; grid-column: 1 / -1; padding: 14px 4px 2px; }
+  body.m-nav-open .side nav .nav { padding: 13px 12px; font-size: 14px; border: 1px solid var(--line); border-radius: 12px; }
+  body.m-nav-open .side .foot { display: flex; flex: 0 0 100%; flex-direction: row; gap: 6px; margin: 18px 0 0; padding: 12px 2px 0; border-top: 1px solid var(--line); }
+  body.m-nav-open .side .foot .nav { flex: 1; justify-content: center; }
+  body.m-nav-open .side .foot .nav span { display: inline !important; }
+  body.m-nav-open .side .foot .side-mode { display: none !important; }
+  .top .who, .top #refreshBtn { display: none; }
+  .top:has(.search[hidden]) { display: none; }
+  .top { height: 52px; }
+  /* 통계 맨 위 우리 매출: 오늘은 한 줄 가득, 어제 · 이번 달은 두 칸 */
+  body .m-vl .bps-grid { grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; }
+  body .m-vl .bps-card-today { grid-column: 1 / -1; }
+  body .m-vl .bps-card-yest .bps-value, body .m-vl .bps-card-month .bps-value { font-size: 18px; }
+}

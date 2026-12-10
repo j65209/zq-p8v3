@@ -163,6 +163,8 @@
     var p = parsed(), m = currentMod();
     if (!m) { if (!p.path.length || !mods.some(function (x) { return x.routes.indexOf(p.path[0]) >= 0; })) { if (p.path[0] && MODULES.length && !modsLoaded) return; history.replaceState(null, '', '#/catalog'); p = parsed(); m = currentMod(); } }
     renderNav();
+    var mt = $('#mTitle'); if (mt) mt.textContent = m ? m.title : '';
+    document.body.classList.remove('m-nav-open');
     OFFICE.onSearch(null);
     var el = $('#view'); el.innerHTML = '';
     window.scrollTo(0, 0);
@@ -238,6 +240,10 @@
     $('#sideMode').querySelectorAll('[data-m]').forEach(function (b) { b.classList.toggle('on', b.dataset.m === m); });
     try { localStorage.setItem('office-side-mode', m); } catch (e) { }
   }
+  // 휴대폰: 맨 위 한 줄(로고 · 지금 화면 이름 · 새로고침 · ☰) — ☰ 를 누르면 메뉴판이 펼쳐짐 (12-10)
+  $('#mMenuBtn').addEventListener('click', function () { document.body.classList.toggle('m-nav-open'); });
+  $('#mRefresh').addEventListener('click', function () { $('#refreshBtn').click(); });
+  $('#sideNav').addEventListener('click', function (e) { if (e.target.closest('a,button')) document.body.classList.remove('m-nav-open'); });
   $('#sideMode').addEventListener('click', function (e) { var b = e.target.closest('[data-m]'); if (b) sideMode(b.dataset.m); });
   $('#sideToggle').addEventListener('click', function () {
     var on = document.body.classList.toggle('side-mini'); localStorage.setItem('office-side-mini', on ? '1' : '0');
