@@ -82,7 +82,7 @@
   // 셀러 명단(cat_sellers_master)은 수집한 인플루언서까지 많아서 거래하는 셀러(tier=seller)만 이름 · 인스타로 읽는다
   function sellersQ() {
     if (!O.sb) return Promise.resolve({ data: [] });
-    return O.sb.from(TABLES.sellers).select('id,name,ig,tier').eq('tier', 'seller').limit(5000);
+    return O.sb.from(TABLES.sellers).select('id,name,ig,tier').eq('tier', 'seller').is('deleted_at', null).limit(5000);
   }
   function loadRaw(force) {
     if (D.loaded && !force) return Promise.resolve(D);
