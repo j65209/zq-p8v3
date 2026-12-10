@@ -1,4 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="15" fill="#39FF14"/>
-  <path d="M22 14v36M22 14h11a8.5 8.5 0 0 1 0 17H22M22 31h13a9.5 9.5 0 0 1 0 19H22" fill="none" stroke="#0A0A0A" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <radialGradient id="g" cx="32" cy="32" r="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#B1FF37"/>
+      <stop offset=".29" stop-color="#B1FF37"/>
+      <stop offset=".47" stop-color="#B1FF37" stop-opacity=".89"/>
+      <stop offset=".585" stop-color="#B1FF37" stop-opacity=".64"/>
+      <stop offset=".7" stop-color="#B1FF37" stop-opacity=".32"/>
+      <stop offset=".82" stop-color="#B1FF37" stop-opacity=".09"/>
+      <stop offset="1" stop-color="#B1FF37" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="#000"/>
+  <circle cx="32" cy="32" r="26" fill="url(#g)"/>
 </svg>
