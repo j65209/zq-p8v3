@@ -79,11 +79,16 @@
     var b = O.sb.from(table).select(q || '*');
     return b.limit(20000);
   }
+  // 셀러 명단(cat_sellers_master)은 수집한 인플루언서까지 많아서 거래하는 셀러(tier=seller)만 이름 · 인스타로 읽는다
+  function sellersQ() {
+    if (!O.sb) return Promise.resolve({ data: [] });
+    return O.sb.from(TABLES.sellers).select('id,name,ig,tier').eq('tier', 'seller').limit(5000);
+  }
   function loadRaw(force) {
     if (D.loaded && !force) return Promise.resolve(D);
     if (D.loading && !force) return D.loading;
     D.loading = (async function () {
-      var r = await Promise.all([sel(TABLES.campaigns), sel(TABLES.orders), sel(TABLES.samples), sel(TABLES.settlements), sel(TABLES.sellers),
+      var r = await Promise.all([sel(TABLES.campaigns), sel(TABLES.orders), sel(TABLES.samples), sel(TABLES.settlements), sellersQ(),
         sel('cat_products', 'id,name,price,option_rows,visible'), sel('cat_product_prices', 'product_id,supply_price')]);
       var gbMissing = r.slice(0, 4).some(function (x) { return missing(x.error); });
       if (gbMissing) { demoFill(); D.demo = true; }
@@ -97,7 +102,7 @@
         D.settlements = (r[3].data || []).filter(function (c) { return !c.deleted_at; });
       }
       D.sellers = (r[4].data || []).map(function (s) {
-        return { id: s.id, name: s.name || s.nickname || s.seller_name || s.instagram || s.handle || '(이름 없음)', handle: s.instagram || s.handle || s.ig_handle || '' };
+        return { id: s.id, name: s.name || s.ig || '(이름 없음)', handle: s.ig || '' };
       });
       var cost = {};
       (r[6].data || []).forEach(function (p) { cost[p.product_id] = p.supply_price; });
