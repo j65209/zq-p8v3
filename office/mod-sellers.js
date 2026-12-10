@@ -112,7 +112,7 @@
     if (f.er) q = q.gte('er', +f.er);
     if (f.text) {
       var t = f.text.replace(/[,()*%]/g, ' ').trim();
-      if (t) q = q.or('name.ilike.*' + t + '*,ig.ilike.*' + t.replace(/^@/, '') + '*,contact_name.ilike.*' + t + '*,manager.ilike.*' + t + '*,bio.ilike.*' + t + '*,traits.ilike.*' + t + '*');
+      if (t) q = q.or('name.ilike.*' + t + '*,ig.ilike.*' + t.replace(/^@/, '') + '*,contact_name.ilike.*' + t + '*,manager.ilike.*' + t + '*,bio.ilike.*' + t + '*' + (COLS.indexOf(NEW_COLS) > 0 ? ',traits.ilike.*' + t + '*' : ''));
     }
     var so = { recent: ['updated_at', false], followers: ['followers', false], contact: ['last_contact_at', false], deals: ['deals', false], name: ['name', true], er: ['er', false] }[f.sort || 'recent'];
     return q.order(so[0], { ascending: so[1], nullsFirst: false }).order('id');
@@ -138,10 +138,14 @@
     rows.sort(function (a, b) { var x = a[key], y = b[key]; if (x == null) return 1; if (y == null) return -1; return f.sort === 'name' ? String(x).localeCompare(String(y)) : (x < y ? 1 : x > y ? -1 : 0); });
     return rows;
   }
+  // 새 칸(분야 · 특징)을 넣는 SQL 을 아직 안 돌렸으면 옛 칸으로 다시 읽음 (목록이 안 깨지게)
+  var NEW_COLS = ',fields,traits,analyzed_at';
+  function noNewCols(r) { return r && r.error && /fields|traits|analyzed_at/.test(r.error.message || '') && COLS.indexOf(NEW_COLS) > 0; }
   async function fetchPage(f, page, size) {
     size = size || PAGE;
     if (demo()) { var all = demoFilter(f); return { rows: all.slice(page * size, page * size + size), total: all.length }; }
     var r = await applyFilter(O.sb.from('cat_sellers_master').select(COLS, { count: 'exact' }), f).range(page * size, page * size + size - 1);
+    if (noNewCols(r)) { COLS = COLS.replace(NEW_COLS, ''); if (f.field) { f.field = ''; } return fetchPage(f, page, size); }
     if (fail(r, '명단을 불러오지 못했어요')) return { rows: [], total: 0 };
     return { rows: r.data || [], total: r.count || 0 };
   }
@@ -150,6 +154,7 @@
     var out = [];
     for (var p = 0; p < 30; p++) {
       var r = await applyFilter(O.sb.from('cat_sellers_master').select(COLS), f).range(p * 1000, p * 1000 + 999);
+      if (noNewCols(r)) { COLS = COLS.replace(NEW_COLS, ''); f.field = ''; p--; continue; }
       if (fail(r, '받지 못했어요')) break;
       out = out.concat(r.data || []); if (onProgress) onProgress(out.length);
       if (!r.data || r.data.length < 1000) break;
