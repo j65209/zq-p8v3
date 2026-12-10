@@ -74,11 +74,22 @@
   var D = { loaded: false, demo: false, campaigns: [], orders: [], samples: [], settlements: [], sellers: [], products: [], at: null, loading: null };
 
   function missing(err) { return !!err && (O.isMissingTable ? O.isMissingTable(err) : /42P01|PGRST205|does not exist/.test((err.code || '') + ' ' + (err.message || ''))); }
-  async function sel(table, q) {
+  // Supabase 는 한 번에 1000줄까지만 주므로 1000줄씩 이어 읽는다 (블로그페이 주문은 하루 수백 줄씩 쌓임)
+  async function sel(table, q, orderCol) {
     if (!O.sb) return { data: null, error: { code: '42P01', message: 'no client' } };
-    var b = O.sb.from(table).select(q || '*');
-    return b.limit(20000);
+    var out = [], step = 1000;
+    for (var i = 0; i < 100; i++) {
+      var r = await O.sb.from(table).select(q || '*').order(orderCol || 'id').range(i * step, i * step + step - 1);
+      if (r.error) return r;
+      var rows = r.data || [];
+      out = out.concat(rows);
+      if (rows.length < step) break;
+    }
+    return { data: out, error: null };
   }
+  // 블로그페이에서 2분마다 저절로 들어오는 공동구매 · 주문 (이름 · 기간 · 옵션 · 주문은 손으로 안 고침)
+  function isAuto(x) { return !!x && x.source === 'blogpay'; }
+  function autoTag(x) { return isAuto(x) ? ' <span class="badge pri m-gb-auto" title="블로그페이에서 2분마다 저절로 맞춰져요">블로그페이</span>' : ''; }
   // 셀러 명단(cat_sellers_master)은 수집한 인플루언서까지 많아서 거래하는 셀러(tier=seller)만 이름 · 인스타로 읽는다
   function sellersQ() {
     if (!O.sb) return Promise.resolve({ data: [] });
@@ -89,7 +100,7 @@
     if (D.loading && !force) return D.loading;
     D.loading = (async function () {
       var r = await Promise.all([sel(TABLES.campaigns), sel(TABLES.orders), sel(TABLES.samples), sel(TABLES.settlements), sellersQ(),
-        sel('cat_products', 'id,name,price,option_rows,visible'), sel('cat_product_prices', 'product_id,supply_price')]);
+        sel('cat_products', 'id,name,price,option_rows,visible'), sel('cat_product_prices', 'product_id,supply_price', 'product_id')]);
       var gbMissing = r.slice(0, 4).some(function (x) { return missing(x.error); });
       if (gbMissing) { demoFill(); D.demo = true; }
       else {
@@ -336,9 +347,9 @@
       var tbody = card.querySelector('tbody');
       page.forEach(function (c) {
         var a = agg(c), s = cStatus(c);
-        var tr = h('<tr class="m-gb-click"><td class="first"><div class="stack"><b>' + esc(c.name) + '</b><small>' + esc(prodSummary(c)) + '</small></div></td>' +
+        var tr = h('<tr class="m-gb-click"><td class="first"><div class="stack"><b>' + esc(c.name) + autoTag(c) + '</b><small>' + esc(prodSummary(c)) + '</small></div></td>' +
           '<td data-l="셀러">' + esc(c.seller_name || '-') + '</td>' +
-          '<td data-l="진행 기간" class="nowrap">' + sdate(c.start_date) + ' ~ ' + sdate(c.end_date) + dday(c) + '</td>' +
+          '<td data-l="진행 기간" class="nowrap">' + sdate(c.start_date) + ' ~ ' + (c.end_date ? sdate(c.end_date) : (isAuto(c) ? '판매 중' : '-')) + dday(c) + '</td>' +
           '<td data-l="판매 채널">' + esc(CH[c.channel] || '-') + '</td>' +
           '<td data-l="상태"><span class="badge ' + ST_B[s] + '">' + ST[s] + '</span></td>' +
           '<td data-l="주문" class="r num">' + num(a.orders) + '건</td>' +
@@ -437,6 +448,12 @@
     ['name', 'seller_name', 'supplier_name', 'start_date', 'end_date', 'channel', 'status', 'manager', 'channel_url', 'seller_rate_mode', 'seller_rate', 'supplier_mode', 'supplier_rate_mode', 'supplier_rate', 'pay_fee_rate', 'pay_fee_bearer', 'memo'].forEach(function (k) {
       var i = f.querySelector('[name="' + k + '"]'); if (i) i.value = c[k] == null ? '' : c[k];
     });
+    var auto = isAuto(c);
+    if (auto) {
+      ['name', 'start_date', 'end_date', 'channel', 'channel_url', 'status'].forEach(function (k) { var i = f.querySelector('[name="' + k + '"]'); if (i) { i.disabled = true; i.title = '블로그페이에서 저절로 맞춰져요'; } });
+      f.insertBefore(h('<div class="notice">' + ico('info') + '블로그페이 상품이라 이름 · 기간 · 옵션 · 공구가는 저절로 맞춰져요. 수수료 · 매입가만 고칠 수 있어요.</div>'), f.firstChild);
+      f.querySelector('.m-gb-prod').hidden = true; f.querySelector('[data-a="row"]').hidden = true;
+    }
     var tbody = f.querySelector('.m-gb-items tbody');
     function rowEl(it) {
       var tr = h('<tr><td><input class="input" data-k="product_name"></td><td><input class="input" data-k="option_name"></td>' +
@@ -446,6 +463,7 @@
       tr.querySelectorAll('[data-k]').forEach(function (i) { i.value = it[i.dataset.k] == null ? '' : it[i.dataset.k]; });
       tr.dataset.pid = it.product_id || '';
       tr.querySelector('.x').onclick = function () { tr.remove(); };
+      if (auto) { ['product_name', 'option_name', 'gb_price'].forEach(function (k) { tr.querySelector('[data-k="' + k + '"]').disabled = true; }); tr.querySelector('.x').hidden = true; }
       tbody.appendChild(tr);
     }
     (c.items || []).forEach(rowEl);
@@ -489,6 +507,15 @@
             items: items, memo: val(f, 'memo') || null, events: c.events || [], max_events: c.max_events || 5
           };
           if (!row.id) delete row.id;
+          if (auto) {
+            // 자동 칸은 보내지 않는다. 옵션은 지금 데이터를 다시 읽어 사람이 넣는 값(수수료 · 매입가)만 옵션 이름으로 얹는다.
+            ['name', 'start_date', 'end_date', 'channel', 'channel_url', 'status'].forEach(function (k) { delete row[k]; });
+            var mine = {}; items.forEach(function (it) { mine[norm(it.option_name)] = it; });
+            var fresh = c.items || [];
+            if (!D.demo) { var fr = await O.sb.from(TABLES.campaigns).select('items').eq('id', c.id).single(); if (!fr.error && fr.data) fresh = fr.data.items || []; }
+            row.items = fresh.map(function (it) { var m = mine[norm(it.option_name)]; return m ? Object.assign({}, it, { cost_price: m.cost_price, seller_rate: m.seller_rate, supplier_rate: m.supplier_rate }) : it; });
+            if (!D.demo) { var up = await O.sb.from(TABLES.campaigns).update(row).eq('id', c.id).select().single(); if (up.error) { toast('저장 못 했어요: ' + up.error.message, true); return; } Object.assign(c, up.data); var ix = D.campaigns.findIndex(function (x) { return x.id === c.id; }); if (ix >= 0) D.campaigns[ix] = up.data; dirty(); cl(); toast('저장했어요'); if (onSaved) onSaved(up.data); return; }
+          }
           try { var saved = await save('campaigns', row); dirty(); cl(); toast('저장했어요'); if (onSaved) onSaved(saved); } catch (e) { /* 알림은 save 가 띄움 */ }
         }
       }]
@@ -505,15 +532,16 @@
     var a = agg(c), s = cStatus(c);
     el.innerHTML = '';
     el.appendChild(h('<a class="back" href="#/gonggu">' + ico('chev') + '공동구매 현황</a>'));
-    var head = h('<div class="head"><div><h1>' + esc(c.name) + ' ' + demoTag() + ' <span class="badge ' + ST_B[s] + '">' + ST[s] + '</span></h1>' +
+    var head = h('<div class="head"><div><h1>' + esc(c.name) + ' ' + demoTag() + autoTag(c) + ' <span class="badge ' + ST_B[s] + '">' + ST[s] + '</span></h1>' +
       '<p>' + esc(c.seller_name || '셀러 미정') + ' · ' + sdate(c.start_date) + ' ~ ' + sdate(c.end_date) + ' · ' + esc(CH[c.channel] || '') + (c.supplier_name ? ' · 공급사 ' + esc(c.supplier_name) : '') + (c.manager ? ' · 담당 ' + esc(c.manager) : '') + '</p></div>' +
       '<div class="acts"><button class="btn" data-a="edit">' + ico('edit') + '고치기</button><button class="btn" data-a="stats">' + ico('chart') + '상세 리포트</button><button class="btn pri" data-a="settle">정산서 만들기</button><button class="btn ghost bad" data-a="del" title="지우기">' + ico('trash') + '</button></div></div>');
     el.appendChild(head);
     head.querySelector('[data-a="edit"]').onclick = function () { campaignForm(c, function () { renderCampaign(el, id, query); }); };
     head.querySelector('[data-a="stats"]').onclick = function () { O.go('stats?c=' + c.id); };
     head.querySelector('[data-a="settle"]').onclick = function () { O.go('settle/new?c=' + c.id); };
+    if (isAuto(c)) el.appendChild(h('<div class="notice">' + ico('info') + '블로그페이 상품이에요. 이름 · 기간 · 옵션 · 공구가 · 주문은 2분마다 저절로 맞춰져요. 수수료 · 매입가 · 공급사 · 담당자 · 메모 · 증정 이벤트만 여기서 고쳐요.</div>'));
     head.querySelector('[data-a="del"]').onclick = async function () {
-      if (!(await ask('공동구매를 지울까요?', '목록에서 사라져요. 주문 · 정산서 기록은 남아요.', '지우기'))) return;
+      if (!(await ask('공동구매를 지울까요?', '목록에서 사라져요. 주문 · 정산서 기록은 남아요.' + (isAuto(c) ? ' 블로그페이에서 계속 판매 중이면 주문은 계속 들어와요.' : ''), '지우기'))) return;
       await remove('campaigns', c.id, true); toast('지웠어요'); O.go('gonggu');
     };
     el.appendChild(h('<div class="kpis">' + kpi('주문', num(a.orders), '건', '취소 뺀 주문번호 수') + kpi('판매수량', num(a.qty), '개', '') +
@@ -561,10 +589,11 @@
     var cnt = { all: all.length }; Object.keys(SHIP).forEach(function (k) { cnt[k] = all.filter(function (o) { return (o.ship_status || 'ready') === k; }).length; });
     bar.appendChild(chips([['all', '전체', cnt.all]].concat(Object.keys(SHIP).map(function (k) { return [k, SHIP[k], cnt[k]]; })), OS.st, function (v) { OS.st = v; OS.page = 1; campaignOrders(clear(body), c, refresh); }));
     bar.appendChild(h('<span class="m-gb-grow"></span>'));
-    var up = h('<label class="btn">' + ico('upload') + '주문 올리기 (CSV · 엑셀)<input type="file" accept=".csv,.xlsx,.xls,text/csv" hidden></label>');
+    var auto = isAuto(c);
+    var up = h('<label class="btn"' + (auto ? ' hidden' : '') + '>' + ico('upload') + '주문 올리기 (CSV · 엑셀)<input type="file" accept=".csv,.xlsx,.xls,text/csv" hidden></label>');
     up.querySelector('input').onchange = function () { var file = this.files[0]; this.value = ''; if (file) importOrders(c, file, refresh); };
     bar.appendChild(up);
-    var add = h('<button class="btn">' + ico('plus') + '주문 입력</button>'); add.onclick = function () { orderForm(c, null, refresh); }; bar.appendChild(add);
+    var add = h('<button class="btn"' + (auto ? ' hidden' : '') + '>' + ico('plus') + '주문 입력</button>'); add.onclick = function () { orderForm(c, null, refresh); }; bar.appendChild(add);
     var dl = h('<button class="btn">' + ico('download') + 'CSV</button>');
     dl.onclick = function () {
       var rows = [['주문번호', '주문일', '마켓', '옵션', '수량', '금액', '주문자', '배송 상태', '송장번호']];
@@ -573,7 +602,8 @@
     };
     bar.appendChild(dl);
     body.appendChild(bar);
-    body.appendChild(h('<p class="muted small m-gb-help">올릴 파일 첫 줄(머리)에 <b>주문번호 · 옵션 · 수량 · 금액</b> 칸이 있으면 돼요. 마켓 · 주문일 · 주문자 · 배송상태 · 송장번호 칸은 있으면 같이 넣어요. 같은 주문번호 + 옵션은 덮어써요.</p>'));
+    if (auto) body.appendChild(h('<p class="muted small m-gb-help">블로그페이 주문은 2분마다 저절로 들어오고, 30분마다 지난 35일을 다시 맞춰요. 배송 상태 · 송장도 블로그페이 값을 따라요.</p>'));
+    else body.appendChild(h('<p class="muted small m-gb-help">올릴 파일 첫 줄(머리)에 <b>주문번호 · 옵션 · 수량 · 금액</b> 칸이 있으면 돼요. 마켓 · 주문일 · 주문자 · 배송상태 · 송장번호 칸은 있으면 같이 넣어요. 같은 주문번호 + 옵션은 덮어써요.</p>'));
     var box = h('<div></div>'); body.appendChild(box);
     function draw() {
       box.innerHTML = '';
@@ -592,8 +622,10 @@
           '<td data-l="옵션">' + esc(o.option_name || '-') + (known ? '' : ' <span class="badge bad" title="공동구매 조건에 없는 옵션이에요">조건에 없음</span>') + '</td>' +
           '<td data-l="수량" class="r num">' + num(o.qty) + '</td>' +
           '<td data-l="금액" class="r num">' + (o.amount === null || o.amount === undefined || o.amount === '' ? '<span class="m-gb-est">공구가 ' + won(orderAmount(c, o)) + '</span>' : won(o.amount)) + '</td>' +
-          '<td data-l="배송 상태"><select class="input m-gb-mini-sel">' + Object.keys(SHIP).map(function (k) { return '<option value="' + k + '"' + ((o.ship_status || 'ready') === k ? ' selected' : '') + '>' + SHIP[k] + '</option>'; }).join('') + '</select></td>' +
-          '<td data-l=""><div class="acts"><button class="btn sm" data-a="e">고치기</button><button class="btn sm ghost bad" data-a="d">' + ico('trash') + '</button></div></td></tr>');
+          (isAuto(o) ? '<td data-l="배송 상태"><span class="badge ' + (o.ship_status === 'canceled' ? 'bad' : o.ship_status === 'ready' ? '' : 'ok') + '">' + SHIP[o.ship_status || 'ready'] + '</span>' + (o.tracking_no ? ' <span class="muted small num">' + esc(o.tracking_no) + '</span>' : '') + '</td><td data-l=""><span class="muted small">자동</span></td></tr>'
+          : '<td data-l="배송 상태"><select class="input m-gb-mini-sel">' + Object.keys(SHIP).map(function (k) { return '<option value="' + k + '"' + ((o.ship_status || 'ready') === k ? ' selected' : '') + '>' + SHIP[k] + '</option>'; }).join('') + '</select></td>' +
+          '<td data-l=""><div class="acts"><button class="btn sm" data-a="e">고치기</button><button class="btn sm ghost bad" data-a="d">' + ico('trash') + '</button></div></td></tr>'));
+        if (isAuto(o)) { tb.appendChild(tr); return; }
         tr.querySelector('select').onchange = async function () { var v = this.value; try { await save('orders', { id: o.id, campaign_id: o.campaign_id, order_no: o.order_no, option_name: o.option_name, ship_status: v }); o.ship_status = v; dirty(); toast('배송 상태를 바꿨어요'); } catch (e) { this.value = o.ship_status; } };
         tr.querySelector('[data-a="e"]').onclick = function () { orderForm(c, o, refresh); };
         tr.querySelector('[data-a="d"]').onclick = async function () { if (await ask('주문 줄을 지울까요?', esc(o.order_no) + ' · ' + esc(o.option_name), '지우기')) { await remove('orders', o.id); dirty(); refresh(); } };
@@ -1229,11 +1261,12 @@
     cmp.querySelector('.m-gb-ch-h').appendChild(chips([['campaign', '공동구매별'], ['seller', '셀러별']], AS.cmp, function (v) { AS.cmp = v; drawStats(el); }));
     var g = {};
     rows.forEach(function (r) {
-      var k = AS.cmp === 'seller' ? (r.c.seller_name || '셀러 미정') : r.c.id;
-      var x = g[k] = g[k] || { label: AS.cmp === 'seller' ? k : r.c.name, sub: AS.cmp === 'seller' ? '' : (r.c.seller_name || ''), sales: 0, qty: 0, orders: {}, id: r.c.id };
+      var k = AS.cmp === 'seller' ? (r.c.seller_id || norm(r.c.seller_name) || '셀러 미정') : r.c.id;   // 같은 셀러의 여러 공동구매는 한 줄로
+      var x = g[k] = g[k] || { label: AS.cmp === 'seller' ? (r.c.seller_name || '셀러 미정') : r.c.name, sub: AS.cmp === 'seller' ? '' : (r.c.seller_name || ''), auto: AS.cmp !== 'seller' && isAuto(r.c), camps: {}, sales: 0, qty: 0, orders: {}, id: r.c.id };
+      x.camps[r.c.id] = 1;
       x.sales += r.amt; x.qty += r.qty; x.orders[r.c.id + '|' + r.no] = 1;
     });
-    var gl = Object.keys(g).map(function (k) { var x = g[k]; x.orderN = Object.keys(x.orders).length; return x; }).sort(function (a, b) { return b.sales - a.sales; }).slice(0, 12);
+    var gl = Object.keys(g).map(function (k) { var x = g[k]; x.orderN = Object.keys(x.orders).length; if (AS.cmp === 'seller') x.sub = '공동구매 ' + Object.keys(x.camps).length + '개'; return x; }).sort(function (a, b) { return b.sales - a.sales; }).slice(0, 12);
     cmp.lastElementChild.appendChild(hbars(gl, AS.cmp === 'campaign' ? function (x) { AS.cid = x.id; drawStats(el); setTimeout(function () { var r = el.querySelector('.m-gb-report'); if (r) r.scrollIntoView({ behavior: 'smooth' }); }, 30); } : null));
     el.appendChild(cmp);
 
@@ -1304,7 +1337,7 @@
     var max = Math.max.apply(null, list.map(function (x) { return x.sales; })) || 1;
     var el = h('<div class="m-gb-hbars"></div>');
     list.forEach(function (x, i) {
-      var r = h('<div class="m-gb-hb' + (onPick ? ' click' : '') + '"><div class="m-gb-hb-l"><span class="rk">' + (i + 1) + '</span><div class="stack"><b>' + esc(x.label) + '</b>' + (x.sub ? '<small>' + esc(x.sub) + '</small>' : '') + '</div></div>' +
+      var r = h('<div class="m-gb-hb' + (onPick ? ' click' : '') + '"><div class="m-gb-hb-l"><span class="rk">' + (i + 1) + '</span><div class="stack"><b>' + esc(x.label) + (x.auto ? autoTag({ source: 'blogpay' }) : '') + '</b>' + (x.sub ? '<small>' + esc(x.sub) + '</small>' : '') + '</div></div>' +
         '<div class="m-gb-hb-b"><i style="width:' + (x.sales / max * 100).toFixed(1) + '%"></i></div><div class="m-gb-hb-v num"><b>' + won(x.sales) + '</b><small>' + num(x.orderN) + '건 · ' + num(x.qty) + '개</small></div></div>');
       if (onPick) r.onclick = function () { onPick(x); };
       el.appendChild(r);
@@ -1376,6 +1409,8 @@
         seller_rate_mode: 'same', seller_rate: 15, supplier_mode: 'cost', supplier_rate_mode: 'same', pay_fee_rate: 3, pay_fee_bearer: 'seller', events: [], max_events: 5 },
       { id: 'demo-c3', name: '예시 · 여행 파우치 공구', seller_name: '예시 셀러 셋', supplier_name: '예시 공급사', channel: 'own', start_date: addDays(t, 6), end_date: addDays(t, 12), items: items(DEMO_PRODUCTS[2], 18),
         seller_rate_mode: 'same', seller_rate: 18, supplier_mode: 'rate', supplier_rate_mode: 'same', supplier_rate: 28, pay_fee_rate: 3.3, pay_fee_bearer: 'company', events: [], max_events: 5 },
+      { id: 'demo-c5', source: 'blogpay', name: '[예시 셀러 하나] 예시 · 실버 링 귀걸이 ' + Number(addDays(t, -3).slice(5, 7)) + '/' + Number(addDays(t, -3).slice(8, 10)) + '~', seller_name: '예시 셀러 하나', channel: 'own', start_date: addDays(t, -3), end_date: null, items: items(DEMO_PRODUCTS[1], null).map(function (i) { delete i.cost_price; delete i.seller_rate; delete i.supplier_rate; return i; }),
+        seller_rate_mode: 'same', supplier_mode: 'rate', supplier_rate_mode: 'same', pay_fee_bearer: 'company', events: [], max_events: 5 },
       { id: 'demo-c4', name: '예시 · 가을 머플러 1차', seller_name: '예시 셀러 하나', supplier_name: '예시 공급사', channel: 'own', start_date: addDays(t, -75), end_date: addDays(t, -68), items: items(DEMO_PRODUCTS[0], 20),
         seller_rate_mode: 'same', seller_rate: 20, supplier_mode: 'rate', supplier_rate_mode: 'same', supplier_rate: 30, pay_fee_rate: 3.3, pay_fee_bearer: 'company', events: [], max_events: 5 }
     ];
@@ -1391,6 +1426,7 @@
           if (rnd() < 0.04) st = 'canceled';
           D.orders.push({ id: oid++, campaign_id: c.id, order_no: 'EX' + dd.replace(/-/g, '').slice(2) + '-' + pad(j + 1), market: c.channel === 'own' ? (rnd() < 0.7 ? '자사몰' : '네이버') : '셀러몰',
             option_name: it.option_name, qty: q, amount: it.gb_price * q, ordered_at: dd, buyer: '예시 고객' + (oid % 97), ship_status: st });
+          if (isAuto(c)) { var lo = D.orders[D.orders.length - 1]; lo.market = '블로그페이'; lo.source = 'blogpay'; lo.buyer = null; if (lo.ship_status === 'delivered') lo.ship_status = 'shipped'; }
         }
       }
     });
