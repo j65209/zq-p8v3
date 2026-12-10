@@ -319,3 +319,18 @@ body.m-sellers-pfopen { overflow: hidden; }
   .pf-stats { grid-template-columns: 1fr 1fr; }
   .pf-sims { grid-template-columns: 1fr 1fr; }
 }
+
+/* 셀러 표 정리 (12-10 사장님 "1·2 둘 다 해") — 프로필 사진 · 아이콘 단추 */
+.m-sellers-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.m-sellers-who .m-sellers-av { width: 44px; height: 44px; flex: none; position: relative; overflow: hidden; cursor: pointer; box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #f0b1c8; }
+.m-sellers-who .m-sellers-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.m-sellers-who .stack { min-width: 0; }
+.m-sellers-who .stack b .badge { font-size: 10px; vertical-align: 2px; }
+.m-sellers-ico { gap: 4px; flex-wrap: nowrap; }
+.m-sellers-ico .btn.sm { width: 32px; height: 32px; padding: 0; justify-content: center; }
+@media (max-width: 720px) {
+  .m-sellers-filters [data-chips] { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .m-sellers-filters [data-chips]::-webkit-scrollbar { display: none; }
+  .m-sellers-filters [data-chips] .chip { flex: none; }
+  .m-sellers-filters .m-sellers-meta { display: none; }
+}

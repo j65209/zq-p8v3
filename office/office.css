@@ -370,6 +370,10 @@ tr.open .caret { transform: rotate(90deg); }
   .m-btn:active { background: var(--line-2); }
   .m-btn svg { width: 20px; height: 20px; }
   .side nav, .side .foot { display: none; }
+  /* 맨 위 줄에 화면 이름이 이미 있어 본문 큰 제목 · 설명은 숨김 (12-10 사장님 "1·2 둘 다") */
+  .view > .head h1, .view > .head h1 + p { display: none; }
+  .view > .head { margin-bottom: 10px; }
+  .view > .head:not(:has(.acts)) { display: none; }
   body.m-nav-open { overflow: hidden; }
   body.m-nav-open .side { position: fixed; inset: 0; height: auto; z-index: 60; align-content: flex-start; overflow-y: auto; padding-bottom: 24px; }
   body.m-nav-open .side > .brand, body.m-nav-open .m-title, body.m-nav-open .m-btn { height: 56px; }

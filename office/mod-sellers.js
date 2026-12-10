@@ -501,7 +501,7 @@
       '<div class="acts"><button class="btn" type="button" data-act="csv"><i data-i="down"></i>엑셀(CSV) 받기</button>' +
       '<button class="btn" type="button" data-act="pull" title="공구 사이트의 셀러 신청 · 공구 신청 · 링크 수신자를 지금 합치기"><i data-i="refresh"></i>사이트 신청 합치기</button>' +
       '<button class="btn pri" type="button" data-act="new"><i data-i="plus"></i>셀러 등록</button></div></div>' +
-      '<div class="kpis" id="slKpis">' + kpi('우리 셀러', '…', '명') + kpi('거래중', '…', '명') + kpi('인플루언서 명단', '…', '명') + kpi('링크 연결됨', '…', '명') + '</div>' +
+      '<div class="kpis" id="slKpis">' + kpi('우리 셀러', '…', '명') + kpi('거래중', '…', '명') + kpi('인플루언서 명단', '…', '명') + kpi('이번 달 공구', '…', '명') + '</div>' +
       '<div class="card m-sellers-filters">' +
       chips('tier', [['seller', '우리 셀러'], ['influencer', '인플루언서'], ['', '전체']], SL.f.tier) +
       chips('status', [['', '모든 상태']].concat(STATUS.map(function (s) { return [s, s]; })), SL.f.status) +
@@ -517,15 +517,16 @@
     };
     drawSellers(); drawKpis();
     var meta = $('#slMeta');
-    if (meta && S.settings && S.settings.import_at) meta.textContent = '맥미니 수집 ' + fmt.ago(S.settings.import_at) + ' · ' + (S.settings.import_msg || '');
+    if (meta && S.settings && S.settings.import_at) { meta.textContent = '명단 갱신 ' + fmt.ago(S.settings.import_at); meta.title = S.settings.import_msg || ''; }
   }
+  function thisYm() { var d = new Date(); return d.getFullYear() + '.' + ('0' + (d.getMonth() + 1)).slice(-2); }
   async function drawKpis() {
     var v = await Promise.all([countOf({ tier: 'seller' }), countOf({ tier: 'seller', status: '거래중' }), countOf({ tier: 'influencer' }),
-      demo() ? Promise.resolve(DEMO.rows.filter(function (m) { return m.link_id; }).length)
-        : O.sb.from('cat_sellers_master').select('id', { count: 'exact', head: true }).is('deleted_at', null).not('link_id', 'is', null).then(function (r) { return r.count || 0; })]);
+      demo() ? Promise.resolve(DEMO.rows.filter(function (m) { return m.last_deal === thisYm(); }).length)
+        : O.sb.from('cat_sellers_master').select('id', { count: 'exact', head: true }).is('deleted_at', null).eq('tier', 'seller').eq('last_deal', thisYm()).then(function (r) { return r.count || 0; })]);
     var box = $('#slKpis'); if (!box) return;
     box.innerHTML = kpi('우리 셀러', num(v[0]), '명', '시트 · 신청 · 링크 · 직접 등록') + kpi('거래중', num(v[1]), '명', '상태가 거래중인 셀러') +
-      kpi('인플루언서 명단', num(v[2]), '명', '인플루언서 리스트 · 공구 수집 · 시딩') + kpi('링크 연결됨', num(v[3]), '명', '카탈로그 링크를 받은 사람');
+      kpi('인플루언서 명단', num(v[2]), '명', '인플루언서 리스트 · 공구 수집 · 시딩') + kpi('이번 달 공구', num(v[3]), '명', (new Date().getMonth() + 1) + '월에 공구를 연 우리 셀러');
   }
   async function drawSellers() {
     var box = $('#slBody'); if (!box) return;
@@ -533,25 +534,29 @@
     SL.rows = res.rows; SL.total = res.total;
     if (!$('#slBody')) return;
     if (!res.total) { box.innerHTML = '<div class="empty"><b>찾는 셀러가 없어요</b>거름 조건을 바꾸거나 [셀러 등록]으로 추가해 보세요</div>'; return; }
-    box.innerHTML = '<div class="tbl-wrap"><table class="tbl stackable m-sellers-tbl"><thead><tr><th>셀러</th><th class="r">팔로워</th><th>분야 · 특징</th><th>출처</th><th>담당자</th><th>연락처</th><th>상태</th><th>마지막 연락</th><th class="r">관리</th></tr></thead><tbody>' +
+    // 12-10 사장님 "셀러 표 정리": 출처 칸 뺌(거름 칸에만) · 이 쪽에 아무도 안 적힌 담당자 · 마지막 연락 칸은 숨김
+    SL.cols = { mgr: res.rows.some(function (m) { return m.manager; }), last: res.rows.some(function (m) { return m.last_contact_at; }) };
+    box.innerHTML = '<div class="tbl-wrap"><table class="tbl stackable m-sellers-tbl"><thead><tr><th>셀러</th><th class="r">팔로워</th><th>분야 · 특징</th>' + (SL.cols.mgr ? '<th>담당자</th>' : '') + '<th>연락처</th><th>상태</th>' + (SL.cols.last ? '<th>마지막 연락</th>' : '') + '<th class="r">관리</th></tr></thead><tbody>' +
       res.rows.map(sellerRow).join('') + '</tbody></table></div>' + pager(SL.page, res.total);
   }
   function sellerRow(m) {
     return '<tr data-id="' + esc(m.id) + '">' +
-      '<td class="first"><div class="stack"><b>' + esc(m.name || m.ig || '(이름 없음)') + (m.link_id ? ' <span class="badge ok" title="카탈로그 링크를 받은 사람">연결됨</span>' : '') + '</b><small>' + igLink(m.ig) + (m.deals ? ' · 공구 ' + m.deals + '회' + (m.last_deal ? ' (' + esc(m.last_deal) + ')' : '') : '') + '</small></div></td>' +
+      '<td class="first"><div class="m-sellers-who">' + avatar(m) + '<div class="stack"><b>' + esc(m.name || m.ig || '(이름 없음)') + (m.link_id ? ' <span class="badge ok" title="카탈로그 링크를 받은 사람">링크</span>' : '') + '</b><small>' + (m.ig ? igLink(m.ig) : '<span class="muted">인스타 없음</span>') + '</small>' +
+      (m.deals ? '<small class="muted">공구 ' + m.deals + '회' + (m.last_deal ? ' · 마지막 ' + esc(m.last_deal) : '') + '</small>' : '') + '</div></div></td>' +
       '<td data-l="팔로워" class="r num">' + short(m.followers) + '</td>' +
-      '<td data-l="분야">' + (m.fields && m.fields.length ? fieldBadges(m) : esc(m.cat || '기타')) + (m.traits ? '<div class="m-sellers-tr">' + esc(m.traits) + '</div>' : '') + '</td>' +
-      '<td data-l="출처">' + srcBadges(m.sources) + '</td>' +
-      '<td data-l="담당자">' + (m.manager ? esc(m.manager) : '<span class="muted">–</span>') + '</td>' +
-      '<td data-l="연락처" class="small">' + ([m.contact_name, m.phone, m.email].filter(Boolean).map(esc).join('<br>') || '<span class="muted">–</span>') + '</td>' +
+      '<td data-l="분야">' + (m.fields && m.fields.length ? fieldBadges(m) : m.cat && m.cat !== '기타' ? esc(m.cat) : '<span class="muted">–</span>') + (m.traits ? '<div class="m-sellers-tr">' + esc(m.traits) + '</div>' : '') + '</td>' +
+      (SL.cols && SL.cols.mgr ? '<td data-l="담당자">' + (m.manager ? esc(m.manager) : '<span class="muted">–</span>') + '</td>' : '') +
+      '<td data-l="연락처" class="small">' + ([m.contact_name, m.phone ? maskPhone(m.phone) : '', m.email].filter(Boolean).map(esc).join('<br>') || '<span class="muted">–</span>') + '</td>' +
       '<td data-l="상태"><select class="input m-sellers-st st-' + esc(ST_CLS[m.status] || 'none') + '" data-status aria-label="상태">' + opts(STATUS, m.status) + '</select></td>' +
-      '<td data-l="마지막 연락" class="nowrap">' + fmt.ago(m.last_contact_at) + '</td>' +
-      '<td data-l="" class="r"><div class="acts">' +
-      '<button class="btn sm" type="button" data-act="edit">' + icon('edit') + '수정</button>' +
-      '<button class="btn sm" type="button" data-act="link" title="카탈로그 링크 만들기">' + icon('link') + '링크</button>' +
-      '<button class="btn sm" type="button" data-act="copy" title="이름 · 인스타 주소 복사">' + icon('copy') + '</button>' +
-      '<button class="btn sm bad" type="button" data-act="del" aria-label="삭제">' + icon('trash') + '</button></div></td></tr>';
+      (SL.cols && SL.cols.last ? '<td data-l="마지막 연락" class="nowrap">' + fmt.ago(m.last_contact_at) + '</td>' : '') +
+      '<td data-l="" class="r"><div class="acts m-sellers-ico">' +
+      '<button class="btn sm" type="button" data-act="edit" title="수정 (전화번호 전체 · 메모)" aria-label="수정">' + icon('edit') + '</button>' +
+      '<button class="btn sm" type="button" data-act="link" title="카탈로그 링크 만들기" aria-label="링크">' + icon('link') + '</button>' +
+      '<button class="btn sm" type="button" data-act="copy" title="이름 · 인스타 · 연락처 복사" aria-label="복사">' + icon('copy') + '</button>' +
+      '<button class="btn sm bad" type="button" data-act="del" title="삭제" aria-label="삭제">' + icon('trash') + '</button></div></td></tr>';
   }
+  // 목록에선 가운데 네 자리를 가림 (옆 사람 화면 넘겨보기 막기) — 전체 번호는 [수정] · [복사]
+  function maskPhone(p) { var d = String(p).replace(/\D/g, ''); return d.length >= 10 ? d.slice(0, 3) + '-****-' + d.slice(-4) : p; }
   function pager(page, total) {
     var last = Math.max(0, Math.ceil(total / PAGE) - 1);
     return '<div class="tbl-foot"><span>' + num(total) + '명 중 ' + num(page * PAGE + 1) + '–' + num(Math.min(total, page * PAGE + PAGE)) + '</span><span style="flex:1"></span>' +

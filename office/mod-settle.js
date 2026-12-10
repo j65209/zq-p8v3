@@ -363,6 +363,7 @@
     }
     drawBody();
   }
+  function kpiH(l, v, unit, sHtml) { return '<div class="card kpi"><div class="l">' + esc(l) + '</div><div class="v num">' + esc(String(v)) + '<small>' + esc(unit) + '</small></div><div class="s">' + (sHtml || '') + '</div></div>'; }   // 아래 줄에 ▲▼ 표시를 넣는 판
   function kpi(l, v, unit, s) { return '<div class="card kpi"><div class="l">' + esc(l) + '</div><div class="v num">' + esc(String(v)) + '<small>' + esc(unit) + '</small></div><div class="s">' + esc(s || '') + '</div></div>'; }
   function prodSummary(c) {
     var names = []; (c.items || []).forEach(function (i) { if (i.product_name && names.indexOf(i.product_name) < 0) names.push(i.product_name); });
@@ -1207,7 +1208,7 @@
   /* ================================================================
    * 4) 통계
    * ================================================================ */
-  var AS = { st: 'all', range: '90', unit: 'day', metric: 'sales', cmp: 'campaign', cid: '' };
+  var AS = { st: 'all', range: 'month', unit: 'day', metric: 'sales', cmp: 'campaign', cid: '' };
   function renderStats(el, params) {
     loading(el);
     Promise.all([load(), calcReady]).then(function () {
@@ -1220,19 +1221,41 @@
     dirty();
     if (D.demo && O.banner) O.banner('예시 숫자로 채운 미리보기예요 — 데이터 표가 준비되면 실제 주문으로 바뀌어요.', 'gb-demo');
     var t = today();
-    var from = AS.range === 'all' ? '0000-00-00' : AS.range === 'year' ? t.slice(0, 4) + '-01-01' : addDays(t, -Number(AS.range) + 1);
+    var from = AS.range === 'all' ? '0000-00-00' : AS.range === 'year' ? t.slice(0, 4) + '-01-01' : AS.range === 'month' ? t.slice(0, 8) + '01' : addDays(t, -Number(AS.range) + 1);
     var cs = D.campaigns.filter(function (c) { return AS.st === 'all' || cStatus(c) === AS.st; });
     var ids = {}; cs.forEach(function (c) { ids[c.id] = c; });
-    var rows = [];
-    D.orders.forEach(function (o) {
-      var c = ids[o.campaign_id];
-      if (!c || o.ship_status === 'canceled') return;
-      var d = String(o.ordered_at || '').slice(0, 10);
-      if (!d || d < from || d > t) return;
-      rows.push({ c: c, d: d, no: o.order_no, qty: Number(o.qty) || 0, amt: orderAmount(c, o), opt: o.option_name });
-    });
-    var tot = { sales: 0, qty: 0, orders: {} };
-    rows.forEach(function (r) { tot.sales += r.amt; tot.qty += r.qty; tot.orders[r.c.id + '|' + r.no] = 1; });
+    function collect(a, b) {
+      var out = [];
+      D.orders.forEach(function (o) {
+        var c = ids[o.campaign_id];
+        if (!c || o.ship_status === 'canceled') return;
+        var d = String(o.ordered_at || '').slice(0, 10);
+        if (!d || d < a || d > b) return;
+        out.push({ c: c, d: d, no: o.order_no, qty: Number(o.qty) || 0, amt: orderAmount(c, o), opt: o.option_name });
+      });
+      return out;
+    }
+    function total(rs) { var x = { sales: 0, qty: 0, orders: {} }; rs.forEach(function (r) { x.sales += r.amt; x.qty += r.qty; x.orders[r.c.id + '|' + r.no] = 1; }); x.n = Object.keys(x.orders).length; return x; }
+    var rows = collect(from, t), tot = total(rows);
+    // 12-10 사장님 "통계 보강": 바로 앞 같은 길이 기간과 비교 (이번 달 = 지난달 1일 ~ 같은 날짜 · 올해 = 작년 같은 날까지)
+    var prev = null, prevLbl = '';
+    if (AS.range === 'month') {
+      var pm = new Date(t.slice(0, 4), Number(t.slice(5, 7)) - 2, 1), pmEnd = new Date(pm.getFullYear(), pm.getMonth() + 1, 0).getDate();
+      var pf = ymd(pm), pt = pf.slice(0, 8) + pad(Math.min(Number(t.slice(8, 10)), pmEnd));
+      prev = total(collect(pf, pt)); prevLbl = '지난달 같은 기간(' + short(pf) + '~' + short(pt) + ')';
+    } else if (AS.range === 'year') {
+      var py = String(Number(t.slice(0, 4)) - 1);
+      prev = total(collect(py + '-01-01', py + t.slice(4))); prevLbl = '작년 같은 기간';
+    } else if (AS.range !== 'all') {
+      var n = Number(AS.range);
+      prev = total(collect(addDays(from, -n), addDays(from, -1))); prevLbl = '그 전 ' + n + '일';
+    }
+    function delta(cur, old) {
+      if (!prev) return '';
+      if (!old) return cur ? '<span class="m-gb-dt up">새로 생김</span>' : '';
+      var p = Math.round((cur - old) / old * 100);
+      return '<span class="m-gb-dt ' + (p > 0 ? 'up' : p < 0 ? 'down' : '') + '" title="' + esc(prevLbl) + ' ' + num(old) + '">' + (p > 0 ? '▲ ' : p < 0 ? '▼ ' : '') + Math.abs(p) + '%</span>';
+    }
     var due = D.settlements.filter(function (s) { return s.status !== 'paid' && s.final_dir !== 'receive'; }).reduce(function (a, s) { return a + (Number(s.final_amount) || 0); }, 0);
     el.innerHTML = '';
     el.appendChild(h('<div class="head"><div><h1>통계 ' + demoTag() + '</h1><p>매출과 주문 흐름을 한눈에 보고, 공동구매별 · 셀러별 성과를 비교해 봐요.</p></div>' +
@@ -1242,10 +1265,13 @@
     var tb = h('<div class="toolbar"></div>');
     tb.appendChild(chips([['all', '전체'], ['active', '진행 중'], ['scheduled', '대기'], ['ended', '종료']], AS.st, function (v) { AS.st = v; drawStats(el); }));
     tb.appendChild(h('<span class="m-gb-grow"></span>'));
-    tb.appendChild(chips([['30', '30일'], ['90', '90일'], ['year', '올해'], ['all', '전체']], AS.range, function (v) { AS.range = v; drawStats(el); }));
+    tb.appendChild(chips([['month', '이번 달'], ['30', '30일'], ['90', '90일'], ['year', '올해'], ['all', '전체']], AS.range, function (v) { AS.range = v; drawStats(el); }));
     el.appendChild(tb);
-    el.appendChild(h('<div class="kpis">' + kpi('매출', num(tot.sales), '원', '취소 뺀 주문 금액') + kpi('주문', num(Object.keys(tot.orders).length), '건', '') + kpi('판매수량', num(tot.qty), '개', '') +
-      kpi('정산 예정', num(due), '원', '지급 완료 전 정산서 합') + '</div>'));
+    var vs = prev ? prevLbl + ' 대비' : '';
+    var aov = tot.n ? Math.round(tot.sales / tot.n) : 0, paov = prev && prev.n ? Math.round(prev.sales / prev.n) : 0;
+    el.appendChild(h('<div class="kpis">' + kpiH('매출', num(tot.sales), '원', delta(tot.sales, prev && prev.sales) + ' ' + esc(vs)) + kpiH('주문', num(tot.n), '건', delta(tot.n, prev && prev.n) + ' ' + esc(vs)) +
+      kpiH('판매수량', num(tot.qty), '개', delta(tot.qty, prev && prev.qty) + ' ' + esc(vs)) + kpiH('객단가', num(aov), '원', delta(aov, paov) + ' 주문 1건 평균') +
+      (due > 0 ? kpi('정산 예정', num(due), '원', '지급 완료 전 정산서 합') : '') + '</div>'));
 
     // 기간별 흐름
     var flow = h('<div class="card m-gb-pad m-gb-chartcard"><div class="m-gb-ch-h"><h3 class="m-gb-h3">기간별 매출 · 주문</h3><span class="m-gb-grow"></span></div><div class="m-gb-chart"></div></div>');
@@ -1255,7 +1281,7 @@
     var buckets = bucketize(rows, AS.unit, AS.range === 'all' ? (rows.length ? rows.reduce(function (m, r) { return r.d < m ? r.d : m; }, t) : t) : from, t);
     flow.querySelector('.m-gb-chart').appendChild(columnChart(buckets.map(function (b) { return { label: b.label, tip: b.tip, value: AS.metric === 'sales' ? b.sales : b.orders, sub: AS.metric === 'sales' ? b.orders : b.sales }; }),
       AS.metric === 'sales' ? won : function (v) { return num(v) + '건'; }, AS.metric === 'sales' ? function (v) { return num(v) + '건'; } : won));
-    el.appendChild(flow);
+    var duo = h('<div class="m-gb-duo"></div>'); el.appendChild(duo); duo.appendChild(flow);
 
     // 공동구매별 · 셀러별 비교
     var cmp = h('<div class="card m-gb-pad m-gb-chartcard"><div class="m-gb-ch-h"><h3 class="m-gb-h3">성과 비교</h3><span class="m-gb-grow"></span></div><div></div></div>');
@@ -1269,9 +1295,10 @@
     });
     var gl = Object.keys(g).map(function (k) { var x = g[k]; x.orderN = Object.keys(x.orders).length; if (AS.cmp === 'seller') x.sub = '공동구매 ' + Object.keys(x.camps).length + '개'; return x; }).sort(function (a, b) { return b.sales - a.sales; }).slice(0, 12);
     cmp.lastElementChild.appendChild(hbars(gl, AS.cmp === 'campaign' ? function (x) { AS.cid = x.id; drawStats(el); setTimeout(function () { var r = el.querySelector('.m-gb-report'); if (r) r.scrollIntoView({ behavior: 'smooth' }); }, 30); } : null));
-    el.appendChild(cmp);
+    duo.appendChild(cmp);
 
     // 공동구매별 상세 리포트
+    if (!AS.cid && gl.length && AS.cmp === 'campaign') AS.cid = gl[0].id;   // 상세 리포트는 이 기간 매출 1등 공구로 먼저 열림 (오늘 막 시작한 0원 공구 말고)
     el.appendChild(campaignReport(el));
     var ourHist = h('<div class="m-gb-our m-gb-hist"></div>'); el.appendChild(ourHist);   // 공구 진행 내역(월별) — 12-10 벤더팀 '공구 진행 · 셀러 순위'를 통계로 합침
     if (O.statsTop) O.statsTop(ourSales, ourHist);
