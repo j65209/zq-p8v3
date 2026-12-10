@@ -388,3 +388,10 @@ tr.open .caret { transform: rotate(90deg); }
   body .m-vl .bps-card-today { grid-column: 1 / -1; }
   body .m-vl .bps-card-yest .bps-value, body .m-vl .bps-card-month .bps-value { font-size: 18px; }
 }
+
+/* 12-10 사장님 "옆에 탭 나오면 밀려나야지" — 자동 접힘 메뉴가 펼쳐지면 본문을 덮지 않고 옆으로 밀어냄 */
+@media (min-width: 861px) {
+  body.side-auto .main { transition: margin-left .15s ease .05s; }
+  body.side-auto:has(.side:hover) .main { margin-left: 236px; transition-delay: .12s; }
+  body.side-auto .side:hover { box-shadow: none; }
+}
