@@ -98,6 +98,12 @@
     var w = node.querySelector('.wish'); if (w) { w.dataset.pid = p.id; w.dataset.pname = p.name || ''; }
     var bn = node.querySelector('[data-brand-name]'); if (bn) bn.textContent = (state.brandMap && state.brandMap[p.brand_id] && state.brandMap[p.brand_id].name) || '';
     if (p.category) node.dataset.cat = p.category;
+    var hr = state.hot && state.hot[p.id];
+    if (hr) {   // 핫한 공구 배지 (최근 7일 주문 많은 순, DB 함수 cat_hot_products)
+      node.classList.add('is-hot');
+      var bx = node.querySelector('.badges');
+      if (bx) { var hb = document.createElement('span'); hb.className = 'badge hot'; hb.textContent = 'HOT 공구'; bx.insertBefore(hb, bx.firstChild); }
+    }
     return node;
   }
   function brandCard(b) {
@@ -130,7 +136,23 @@
   async function loadProducts(filter) {
     var q = sb.from('cat_products').select('*').order('sort').order('created_at');
     if (filter) q = filter(q);
-    var r = await q; return r.data || [];
+    var r = await q, list = r.data || [];
+    if (!BB.admin) list = list.filter(function (p) { return !/개인\s*결제/.test(p.name || ''); });   // 12-10 고객 개인결제창은 손님에게 안 보임
+    return list;
+  }
+  /* ---------- 핫한 공구 (12-10) — 최근 7일 주문 많은 판매 중 상품, 순서만 받음 ---------- */
+  async function loadHot() {
+    state.hot = {};
+    try {
+      var r = await sb.rpc('cat_hot_products', { n: 6, min_orders: 10 });
+      (r.data || []).forEach(function (x) { state.hot[x.product_id] = x.hot_rank; });
+    } catch (e) { console.warn('[hot]', e); }
+  }
+  function hotFirst(list) {   // 핫한 공구를 맨 앞으로 (핫 순서대로), 나머지는 원래 순서 그대로
+    var H = state.hot || {};
+    return list.map(function (p, i) { return [p, i]; })
+      .sort(function (a, b) { var x = H[a[0].id] || 99, y = H[b[0].id] || 99; return x - y || a[1] - b[1]; })
+      .map(function (a) { return a[0]; });
   }
   function findBy(list, key) {
     if (!key) return list[0];
@@ -139,7 +161,7 @@
 
   /* ---------- 메인 ---------- */
   async function initIndex() {
-    await loadBrands(); state.products = await loadProducts(); await loadCats();
+    await loadBrands(); await loadHot(); state.products = hotFirst(await loadProducts()); await loadCats();
     rerender = function () {
       fillGrid(document.getElementById('brandGrid'), state.brands, brandCard);
       fillGrid(document.getElementById('productGrid'), state.products, function (p) { return productCard(p); });

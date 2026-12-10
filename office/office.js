@@ -303,10 +303,18 @@
     return '<div class="sync' + (min > 15 ? ' warn' : '') + '"><i class="dot"></i><span>블로그페이 연동 · 마지막 동기화 ' + esc(fmt.ago(x.ran_at)) +
       (n != null ? ' · 상품 ' + esc(n) + '개' : '') + (min > 15 ? ' · 동기화가 멈춘 것 같아요' : '') + '</span></div>';
   }
-  function imgOf(p) { return (p.images || [])[0] || ''; }
+  function imgOf(p) { return bpImg((p.images || [])[0] || ''); }
   function catalogProducts() { return S.demoProducts ? SAMPLE : S.products.filter(function (p) { return p.visible !== false && named(p); }); }
   function productById(id) { return S.products.find(function (p) { return p.id === id; }) || SAMPLE.find(function (p) { return p.id === id; }); }
-  function thumb(p) { var u = imgOf(p); return '<div class="thumb">' + (u ? '<img alt="" loading="lazy" src="' + esc(u) + '">' : icon('image')) + '</div>'; }
+
+  /* 12-10 블로그페이 사진은 브라우저에서 바로 받으면 막힘(403) → 공구 저장소 함수 bp-img 로 대신 받음 */
+  var BP_IMG_RE = /^https:\/\/brightbeed\.shop\.blogpay\.co\.kr\/img\//;
+  var BP_IMG_FN = 'https://cekwwzyhmlolovyxfmpf.supabase.co/functions/v1/bp-img?u=';
+  function bpImg(u) { return u && BP_IMG_RE.test(u) ? BP_IMG_FN + encodeURIComponent(u) : u; }
+  document.addEventListener('error', function (e) {   // 다른 곳에서 바로 넣은 블로그페이 사진도 깨지면 한 번 바꿔 끼움
+    var t = e.target; if (t && t.tagName === 'IMG' && BP_IMG_RE.test(t.src)) t.src = bpImg(t.src);
+  }, true);
+  function thumb(p) { var u = bpImg(imgOf(p)); return '<div class="thumb">' + (u ? '<img alt="" loading="lazy" src="' + esc(u) + '">' : icon('image')) + '</div>'; }
 
   /* 상세 설명: 관리자가 넣은 글. 글만 있으면 줄바꿈, HTML 이면 script · on* 같은 위험한 것만 걷어냄 */
   function safeHtml(s) {
@@ -742,6 +750,7 @@
       '<div class="acts"><button class="btn pri" type="button" id="newProd"><i data-i="plus"></i>상품 추가</button></div></div>' +
       syncLine() +
       (S.colsMissing ? '<div class="notice">' + icon('alert') + '옵션별 가격 · 배송 · 인기 칸이 아직 데이터에 없어요. 사장님이 SQL(office-catalog.sql)을 실행하면 저장돼요.</div>' : '') +
+      '<div class="m-best-bar" id="pmBest"></div>' +
       '<div class="toolbar"><div class="chips" id="pmSrc"></div></div>' +
       '<div class="card" id="pmBody"></div>';
     var nBp = S.products.filter(isBp).length;
@@ -759,18 +768,46 @@
         return !pm.q || ((p.name || '') + ' ' + brandOf(p)).toLowerCase().indexOf(pm.q) >= 0;
       });
       if (!S.products.length) { $('#pmBody').innerHTML = '<div class="empty"><b>아직 상품이 없어요</b>[상품 추가]로 첫 상품을 넣어 주세요</div>'; return; }
-      $('#pmBody').innerHTML = '<div class="tbl-wrap"><table class="tbl stackable"><thead><tr><th>상품</th><th>카테고리</th><th class="r">판매가</th><th class="r">옵션</th><th>수수료</th><th class="c">인기</th><th class="c">노출</th><th class="r"></th></tr></thead><tbody>' +
+      $('#pmBody').innerHTML = '<div class="tbl-wrap"><table class="tbl stackable"><thead><tr><th>상품</th><th>카테고리</th><th class="r">판매가</th><th class="r">옵션</th><th>수수료</th><th class="c">BEST</th><th class="c">인기</th><th class="c">노출</th><th class="r"></th></tr></thead><tbody>' +
         (list.map(function (p) {
           return '<tr data-pid="' + esc(p.id) + '"' + (p.visible === false ? ' class="dim"' : '') + '><td class="first"><div class="cell">' + thumb(p) + '<div class="stack"><b>' + esc(p.name || '(이름 없음)') + '</b><small>' + (isBp(p) ? BP_TAG + ' ' : '') + esc(brandOf(p)) + '</small></div></div></td>' +
             '<td data-l="카테고리">' + (p.category ? '<span class="badge">' + esc(p.category) + '</span>' : '<span class="muted">–</span>') + '</td>' +
             '<td data-l="판매가" class="r num">' + fmt.won(salePrice(p)) + '</td>' +
             '<td data-l="옵션" class="r num">' + opts(p).length + '개</td>' +
             '<td data-l="수수료">' + (commLabel(p) ? esc(commLabel(p).replace('수수료 ', '')) : '<span class="muted">–</span>') + '</td>' +
+            '<td data-l="BEST" class="c"><select class="input sm m-best-sel' + (p.best_rank ? ' on' : '') + '" data-best aria-label="BEST 순위"><option value="">–</option>' + [1, 2, 3].map(function (n) { return '<option value="' + n + '"' + (p.best_rank === n ? ' selected' : '') + '>BEST ' + n + '</option>'; }).join('') + '</select></td>' +
             '<td data-l="인기" class="c">' + (p.popular ? '<span class="badge hot">인기</span>' : '<span class="muted">–</span>') + '</td>' +
             '<td data-l="노출" class="c">' + (p.visible === false ? '<span class="badge">숨김</span>' : '<span class="badge ok">노출</span>') + '</td>' +
             '<td data-l="" class="r"><div class="acts"><button class="btn sm" type="button" data-view>' + icon('eye') + '보기</button><button class="btn sm pri" type="button" data-edit>' + icon('edit') + '수정</button></div></td></tr>';
-        }).join('') || '<tr><td colspan="8" class="empty">찾는 상품이 없어요</td></tr>') + '</tbody></table></div>';
+        }).join('') || '<tr><td colspan="9" class="empty">찾는 상품이 없어요</td></tr>') + '</tbody></table></div>';
+      drawBest();
     }
+    /* BEST 1·2·3 — 공구 사이트 첫 화면 맨 위 3칸 (12-10 사장님 "직원이 수정 가능하게"). 비워 두면 공구 신청 많은 순으로 자동 */
+    function drawBest() {
+      var box = $('#pmBest'); if (!box) return;
+      box.innerHTML = '<b>사이트 BEST</b>' + [1, 2, 3].map(function (n) {
+        var p = S.products.find(function (x) { return x.best_rank === n; });
+        return '<span class="m-best-chip' + (p ? ' on' : '') + '"><em>' + n + '</em><span>' + (p ? esc(p.name) : '자동') + '</span></span>';
+      }).join('') + '<small class="muted">아래 BEST 칸에서 고르면 바로 사이트에 반영돼요 · 비운 자리는 공구 신청 많은 순으로 채워져요</small>';
+    }
+    $('#pmBody').onchange = async function (e) {
+      var sel = e.target.closest('[data-best]'); if (!sel) return;
+      var p = productById(sel.closest('tr').dataset.pid), rank = sel.value ? +sel.value : null;
+      if (demoMode()) { toast('예시 상품이라 저장되지 않아요'); return; }
+      sel.disabled = true;
+      var other = rank && S.products.find(function (x) { return x.best_rank === rank && x.id !== p.id; });
+      if (other) {   // 같은 순위는 하나만 (DB 고유 칸) — 먼저 원래 자리 비움
+        var c1 = await sb.from('cat_products').update({ best_rank: null }).eq('id', other.id);
+        if (c1.error) { console.warn(c1.error); toast('BEST 를 바꾸지 못했어요', true); draw(); return; }
+        other.best_rank = null;
+      }
+      var r = await sb.from('cat_products').update({ best_rank: rank }).eq('id', p.id);
+      if (r.error) { console.warn(r.error); toast('BEST 를 바꾸지 못했어요', true); draw(); return; }
+      p.best_rank = rank;
+      if (rank && p.visible === false) toast('BEST ' + rank + ' 로 정했어요 — 숨김 상품이라 사이트엔 안 나와요', true);
+      else toast(rank ? 'BEST ' + rank + ' 로 정했어요' : 'BEST 에서 뺐어요 (자동으로 채워져요)');
+      draw();
+    };
     $('#pmBody').onclick = function (e) {
       var tr = e.target.closest('tr[data-pid]'); if (!tr) return;
       var p = productById(tr.dataset.pid);

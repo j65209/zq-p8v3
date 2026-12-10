@@ -326,3 +326,15 @@ tr.open .caret { transform: rotate(90deg); }
   .tbl.stackable .acts { flex-wrap: wrap; justify-content: flex-start; }
   .tbl.stackable td.expand { display: block; text-align: left; }
 }
+
+/* 상품 관리 — 사이트 BEST 1·2·3 (12-10) */
+.m-best-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; padding: 12px 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
+.m-best-bar > b { margin-right: 4px; }
+.m-best-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; padding: 4px 10px 4px 4px; border: 1px dashed var(--line); border-radius: 99px; color: var(--muted, #8a90a0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-best-chip em { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #eef0f4; font-style: normal; font-weight: 800; font-size: 11px; color: var(--ink-2, #555); flex: none; }
+.m-best-chip.on { border-style: solid; border-color: var(--pri); color: var(--ink, #111); font-weight: 700; }
+.m-best-chip.on em { background: var(--pri); color: #fff; }
+.m-best-bar small { flex-basis: 100%; }
+.m-best-sel { min-width: 84px; height: 30px; font-size: 12px; }
+.m-best-sel.on { border-color: var(--pri); color: var(--pri); font-weight: 800; }
+.m-best-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

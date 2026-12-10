@@ -87,7 +87,7 @@ create or replace function public.cat_bp_ingest_goods(p_secret text, p_goods jso
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   g jsonb; n_goods int := 0; n_new_products int := 0; n_new_campaigns int := 0; n_new_sellers int := 0;
-  v_pid uuid; v_cid uuid; v_sid uuid; k text; best record; merged jsonb; selling boolean;
+  v_pid uuid; v_cid uuid; v_sid uuid; k text; best record; merged jsonb; selling boolean; personal boolean;
   t0 timestamptz := now();
 begin
   if not public._cat_sync_ok('blogpay', p_secret) then raise exception 'bad key' using errcode = '28000'; end if;
@@ -135,6 +135,8 @@ begin
       limit 1;
     if best.good_num is null then continue; end if;
     selling := exists (select 1 from public.cat_bp_goods where bp_key = k and is_show and not is_soldout);
+    -- 12-10 사장님 "고객님 개인 결제창 안 보이게" — 블로그페이 '○○○ 고객님 개인결제창' 은 손님 사이트에 안 올림 (매출 · 주문은 그대로)
+    personal := coalesce(best.raw_name, '') ~ '개인\s*결제' or coalesce(best.base_name, '') ~ '개인\s*결제';
 
     select id into v_pid from public.cat_products where bp_key = k;
     if v_pid is null then   -- 사람이 먼저 만든 같은 이름 상품이 있으면 그것에 잇는다
@@ -162,7 +164,7 @@ begin
                                        visible, source, bp_key, bp_synced_at, sort)
       values (best.base_name, best.images, merged,
               (select min((o->>'price')::int) from jsonb_array_elements(best.options) o where (o->>'price') ~ '^\d+$' and (o->>'price')::int > 0),
-              best.url, best.delivery_price, best.jeju_fee, best.island_fee, selling, 'blogpay', k, now(), 1000)
+              best.url, best.delivery_price, best.jeju_fee, best.island_fee, selling and not personal, 'blogpay', k, now(), 1000)
       returning id into v_pid;
       n_new_products := n_new_products + 1;
     else
@@ -174,7 +176,7 @@ begin
         shop_url = coalesce(best.url, shop_url),
         ship_fee = coalesce(best.delivery_price, ship_fee),
         jeju_fee = coalesce(best.jeju_fee, jeju_fee), island_fee = coalesce(best.island_fee, island_fee),
-        visible = selling,                 -- 판매 중이면 바로 보이고, 다 내려가면 숨김
+        visible = selling and not personal,   -- 판매 중이면 바로 보이고, 다 내려가면 숨김 · 고객 개인결제창은 늘 숨김
         bp_synced_at = now()
       where id = v_pid;
     end if;
@@ -267,3 +269,25 @@ revoke all on function public.cat_bp_status(text, boolean, text, jsonb) from pub
 grant execute on function public.cat_bp_ingest_goods(text, jsonb, timestamptz) to anon, authenticated;
 grant execute on function public.cat_bp_ingest_orders(text, jsonb) to anon, authenticated;
 grant execute on function public.cat_bp_status(text, boolean, text, jsonb) to anon, authenticated;
+
+-- 12-10 사장님 "고객님 개인 결제창 안보이게" — 이미 올라간 것 숨김
+update public.cat_products set visible = false where visible and name ~ '개인\s*결제';
+
+-- 12-10 사장님 "핫한 공구들 배지 달아주고 상단으로" — 최근 7일 블로그페이 주문 많은 판매 중 상품
+-- 손님 사이트에는 순서만 내준다 (주문 건수 · 금액은 안 내줌)
+create or replace function public.cat_hot_products(n int default 6, min_orders int default 10)
+returns table (product_id uuid, hot_rank int)
+language sql stable security definer set search_path = public as $$
+  select b.product_id, (row_number() over (order by count(distinct o.order_no) desc))::int
+  from public.gb_orders o
+  join public.cat_bp_goods b on b.campaign_id = o.campaign_id
+  join public.cat_products p on p.id = b.product_id
+  where o.ordered_at >= current_date - 6 and o.ship_status <> 'canceled'
+    and p.visible and coalesce(p.name, '') <> '' and p.name !~ '개인\s*결제'
+  group by b.product_id
+  having count(distinct o.order_no) >= greatest(1, min_orders)
+  order by count(distinct o.order_no) desc
+  limit greatest(1, least(n, 12));
+$$;
+revoke all on function public.cat_hot_products(int, int) from public;
+grant execute on function public.cat_hot_products(int, int) to anon, authenticated;

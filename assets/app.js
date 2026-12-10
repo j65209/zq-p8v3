@@ -48,7 +48,16 @@
   };
   function svg(name) { return '<svg viewBox="0 0 24 24" ' + P + '>' + (ICONS[name] || '') + '</svg>'; }
 
+
+  /* 12-10 블로그페이 사진은 브라우저에서 바로 받으면 막힘(403) → 공구 저장소 함수 bp-img 로 대신 받음 */
+  var BP_IMG_RE = /^https:\/\/brightbeed\.shop\.blogpay\.co\.kr\/img\//;
+  var BP_IMG_FN = 'https://cekwwzyhmlolovyxfmpf.supabase.co/functions/v1/bp-img?u=';
+  function bpImg(u) { return u && BP_IMG_RE.test(u) ? BP_IMG_FN + encodeURIComponent(u) : u; }
+  document.addEventListener('error', function (e) {   // 다른 곳에서 바로 넣은 블로그페이 사진도 깨지면 한 번 바꿔 끼움
+    var t = e.target; if (t && t.tagName === 'IMG' && BP_IMG_RE.test(t.src)) t.src = bpImg(t.src);
+  }, true);
   function setImg(el, url) {
+    url = bpImg(url);
     if (url) el.innerHTML = '<img alt="" loading="lazy" src="' + String(url).replace(/"/g, '&quot;') + '">';
     else el.innerHTML = svg('image');
     el.classList.toggle('has-img', !!url);

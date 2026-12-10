@@ -715,3 +715,4 @@ body:not(.adm) > main { padding-bottom: 120px; }
   .quick { grid-template-columns: minmax(0, 1fr); }
   .d-hero h1 { font-size: 26px; }
 }
+.badge.hot { background: #111; color: var(--neon); letter-spacing: .02em; }
