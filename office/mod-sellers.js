@@ -1,0 +1,737 @@
+/* 브라이트비드 오피스 · 셀러 모듈 — 셀러 · 인플루언서 찾기(그룹) · 협업 제안(인스타 DM)
+   데이터: supabase/office-sellers.sql (cat_sellers_master · cat_sm_groups · cat_sm_offers · cat_sm_dm · cat_sm_settings)
+   명단 채우기: 맥미니 sixshop-collector src/gonggu-sellers.ts (30분) · DM 보내기: src/gonggu-dm.ts (10분, 사람이 [보내기] 확정한 것만)
+   표가 아직 없으면 노란 띠 + 예시 데이터로 보여 준다(저장 안 됨). */
+(function () {
+  'use strict';
+  var O = window.OFFICE;
+  if (!O) return;
+  var esc = O.esc, icon = O.icon, fmt = O.fmt;
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
+
+  var CATS = ['식품', '리빙', '건강', '육아', '교육', '여행', '캠핑', '가전', '패션', '뷰티', '반려동물', '기타'];
+  var PLATS = [['instagram', '인스타그램'], ['youtube', '유튜브'], ['tiktok', '틱톡'], ['blog', '블로그']];
+  var BANDS = [['', '전체'], ['0-10000', '1만 미만'], ['10000-50000', '1만~5만'], ['50000-100000', '5만~10만'], ['100000-500000', '10만~50만'], ['500000-', '50만 이상']];
+  var STATUS = ['대기', '거래중', '보류', '거래종료'];
+  var ST_CLS = { 대기: '', 거래중: 'ok', 보류: 'warn', 거래종료: 'bad' };
+  var DM_CLS = { 대기: '', '보내는 중': 'pri', 보냄: 'ok', 실패: 'bad', 답장: 'hot', 취소: '' };
+  var SOURCES = ['시트 셀러', '인플루언서 리스트', '공구 수집', '시딩', '셀러 신청', '공구 신청', '링크', '직접 등록'];
+  var SITE = 'https://brightbeed.kr';
+  var PAGE = 50;
+  var COLS = 'id,key,ig,name,contact_name,phone,email,platform,youtube,youtube_subs,followers,er,gender,bio,category,category_auto,cat,tier,status,manager,memo,tags,sources,deals,last_deal,last_contact_at,link_id,created_at,updated_at,deleted_at';
+
+  /* ---------- 표 준비 · 예시 데이터 ---------- */
+  var S = { missing: null, settings: null, groups: [], counts: {} };
+  function demo() { return S.missing === true; }
+  var DEMO = (function () {
+    var names = ['예시 셀러 하나', '예시 셀러 둘', '예시 셀러 셋', '예시 인플루언서 A', '예시 인플루언서 B', '예시 인플루언서 C', '예시 인플루언서 D', '예시 인플루언서 E', '예시 인플루언서 F', '예시 인플루언서 G', '예시 인플루언서 H', '예시 인플루언서 I'];
+    var rows = names.map(function (n, i) {
+      var seller = i < 3;
+      return {
+        id: 'demo-' + i, key: 'ig:example_' + (i + 1), ig: 'example_' + (i + 1), name: n, contact_name: seller ? '담당 ' + (i + 1) : null, phone: null, email: null,
+        platform: i === 7 ? 'youtube' : 'instagram', youtube: i === 7 ? '@example' : null, youtube_subs: i === 7 ? 42000 : null,
+        followers: [8200, 23000, 61000, 120000, 540000, 15000, 33000, 9100, 270000, 48000, 77000, 12500][i], er: [5.1, 3.2, 2.4, 1.8, 1.1, 6.3, 4.4, 7.2, 1.5, 3.9, 2.8, 4.9][i],
+        gender: '여성', bio: '예시 소개 글', category: null, category_auto: CATS[i % CATS.length], cat: CATS[i % CATS.length],
+        tier: seller ? 'seller' : 'influencer', status: seller ? ['거래중', '대기', '보류'][i] : '대기', manager: seller ? '김담당' : null, memo: null, tags: [],
+        sources: seller ? ['시트 셀러'] : [i % 2 ? '공구 수집' : '인플루언서 리스트'], deals: seller ? 3 - i : 0, last_deal: seller ? '2026.11' : null,
+        last_contact_at: i < 4 ? new Date(Date.now() - i * 86400e3 * 3).toISOString() : null, link_id: i === 0 ? 'demo-link' : null,
+        created_at: new Date(Date.now() - i * 86400e3).toISOString(), updated_at: new Date().toISOString(), deleted_at: null
+      };
+    });
+    return {
+      rows: rows,
+      groups: [{ id: 'demo-g1', name: '콤부차 제안 예정', max_members: 50, memo: null, created_at: new Date().toISOString(), n: 5 }],
+      members: { 'demo-g1': ['demo-3', 'demo-4', 'demo-5', 'demo-6', 'demo-7'] },
+      offers: [{ id: 'demo-o1', title: '겨울 공구 제안 (예시)', group_id: 'demo-g1', brand: '브라이트비드', template: '{이름}님 안녕하세요! {브랜드} 공구 제안드려요 🙂\n{링크}', link_mode: 'each', link_url: null, status: '보내는 중', confirmed_at: new Date().toISOString(), created_at: new Date().toISOString() }],
+      dms: [
+        { id: 1, offer_id: 'demo-o1', seller_id: 'demo-3', ig: 'example_4', status: '보냄', text: '예시 인플루언서 A님 안녕하세요! …', sent_at: new Date(Date.now() - 3600e3).toISOString(), error: null, reply_text: null },
+        { id: 2, offer_id: 'demo-o1', seller_id: 'demo-4', ig: 'example_5', status: '답장', text: '예시 인플루언서 B님 안녕하세요! …', sent_at: new Date(Date.now() - 7200e3).toISOString(), reply_text: '조건 알려 주세요!', error: null },
+        { id: 3, offer_id: 'demo-o1', seller_id: 'demo-5', ig: 'example_6', status: '대기', text: '예시 인플루언서 C님 안녕하세요! …', sent_at: null, error: null, reply_text: null }
+      ],
+      settings: { send_on: false, day_max: 20, gap_min: 12, cooldown_days: 7, sender_ig: null, beat_at: null, beat_msg: null, import_at: null, import_msg: null }
+    };
+  })();
+  function demoNote() { O.toast('예시 데이터예요 — SQL 을 실행하면 실제로 저장돼요'); }
+
+  async function ready() {
+    if (S.missing !== null) return;
+    var r = await O.sb.from('cat_sm_settings').select('*').eq('id', 1).maybeSingle();
+    S.missing = !!(r.error && O.isMissingTable(r.error));
+    if (r.error && !S.missing) console.warn('[셀러]', r.error);
+    S.settings = S.missing ? DEMO.settings : (r.data || DEMO.settings);
+    O.banner(S.missing ? '셀러 데이터 표 준비 중 — 사장님이 supabase/office-sellers.sql 을 실행하면 켜져요 (지금은 예시 데이터)' : '', 'sellers');
+  }
+  function fail(r, what) { if (r && r.error) { console.warn(r.error); O.toast((what || '처리하지 못했어요') + ': ' + (r.error.message || ''), true); return true; } return false; }
+  async function copyText(s) {
+    try { await navigator.clipboard.writeText(s); return true; } catch (e) {
+      var t = document.createElement('textarea'); t.value = s; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e2) { ok = false; } t.remove(); return ok;
+    }
+  }
+  function num(n) { return n == null || n === '' ? '–' : Number(n).toLocaleString('ko-KR'); }
+  function short(n) {
+    if (n == null || n === '') return '–';
+    n = Number(n); if (n >= 10000) return (Math.round(n / 1000) / 10).toLocaleString('ko-KR') + '만'; return n.toLocaleString('ko-KR');
+  }
+  function igLink(ig) { return ig ? '<a href="https://www.instagram.com/' + encodeURIComponent(ig) + '/" target="_blank" rel="noopener">@' + esc(ig) + '</a>' : '<span class="muted">인스타 없음</span>'; }
+  function srcBadges(a) { return (a || []).map(function (s) { return '<span class="badge">' + esc(s) + '</span>'; }).join(' '); }
+  function stBadge(s) { return '<span class="badge ' + (ST_CLS[s] || '') + '">' + esc(s) + '</span>'; }
+  function kpi(l, v, unit, s) { return '<div class="card kpi"><div class="l">' + esc(l) + '</div><div class="v num">' + v + '<small>' + unit + '</small></div><div class="s">' + esc(s || '') + '</div></div>'; }
+  function opts(list, cur) { return list.map(function (x) { var v = Array.isArray(x) ? x[0] : x, l = Array.isArray(x) ? x[1] : x; return '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join(''); }
+  function chips(name, list, cur) {
+    return '<div class="chips" data-chips="' + name + '">' + list.map(function (x) {
+      var v = Array.isArray(x) ? x[0] : x, l = Array.isArray(x) ? x[1] : x;
+      return '<button type="button" class="chip' + (String(cur) === String(v) ? ' on' : '') + '" data-v="' + esc(v) + '">' + esc(l) + '</button>';
+    }).join('') + '</div>';
+  }
+
+  /* ---------- 명단 읽기 (서버에서 거름 · 쪽 나눔) ---------- */
+  function applyFilter(q, f) {
+    q = q.is('deleted_at', null);
+    if (f.tier) q = q.eq('tier', f.tier);
+    if (f.status) q = q.eq('status', f.status);
+    if (f.source) q = q.contains('sources', [f.source]);
+    if (f.cat) q = q.eq('cat', f.cat);
+    if (f.plat === 'instagram') q = q.not('ig', 'is', null);
+    else if (f.plat === 'youtube') q = q.or('platform.eq.youtube,youtube.not.is.null');
+    else if (f.plat) q = q.eq('platform', f.plat);
+    if (f.band) { var b = f.band.split('-'); if (b[0]) q = q.gte('followers', +b[0]); if (b[1]) q = q.lt('followers', +b[1]); }
+    if (f.er) q = q.gte('er', +f.er);
+    if (f.text) {
+      var t = f.text.replace(/[,()*%]/g, ' ').trim();
+      if (t) q = q.or('name.ilike.*' + t + '*,ig.ilike.*' + t.replace(/^@/, '') + '*,contact_name.ilike.*' + t + '*,manager.ilike.*' + t + '*,bio.ilike.*' + t + '*');
+    }
+    var so = { recent: ['updated_at', false], followers: ['followers', false], contact: ['last_contact_at', false], deals: ['deals', false], name: ['name', true], er: ['er', false] }[f.sort || 'recent'];
+    return q.order(so[0], { ascending: so[1], nullsFirst: false }).order('id');
+  }
+  function demoFilter(f) {
+    var rows = DEMO.rows.filter(function (m) {
+      if (m.deleted_at) return false;
+      if (f.tier && m.tier !== f.tier) return false;
+      if (f.status && m.status !== f.status) return false;
+      if (f.source && (m.sources || []).indexOf(f.source) < 0) return false;
+      if (f.cat && m.cat !== f.cat) return false;
+      if (f.plat === 'instagram' && !m.ig) return false;
+      if (f.plat === 'youtube' && !(m.platform === 'youtube' || m.youtube)) return false;
+      if (f.plat && f.plat !== 'instagram' && f.plat !== 'youtube' && m.platform !== f.plat) return false;
+      if (f.band) { var b = f.band.split('-'); if (b[0] && !(m.followers >= +b[0])) return false; if (b[1] && !(m.followers < +b[1])) return false; }
+      if (f.er && !(m.er >= +f.er)) return false;
+      if (f.text) { var t = f.text.toLowerCase().replace(/^@/, ''); if ([m.name, m.ig, m.contact_name, m.manager, m.bio].join(' ').toLowerCase().indexOf(t) < 0) return false; }
+      return true;
+    });
+    var key = { recent: 'updated_at', followers: 'followers', contact: 'last_contact_at', deals: 'deals', name: 'name', er: 'er' }[f.sort || 'recent'];
+    rows.sort(function (a, b) { var x = a[key], y = b[key]; if (x == null) return 1; if (y == null) return -1; return f.sort === 'name' ? String(x).localeCompare(String(y)) : (x < y ? 1 : x > y ? -1 : 0); });
+    return rows;
+  }
+  async function fetchPage(f, page) {
+    if (demo()) { var all = demoFilter(f); return { rows: all.slice(page * PAGE, page * PAGE + PAGE), total: all.length }; }
+    var r = await applyFilter(O.sb.from('cat_sellers_master').select(COLS, { count: 'exact' }), f).range(page * PAGE, page * PAGE + PAGE - 1);
+    if (fail(r, '명단을 불러오지 못했어요')) return { rows: [], total: 0 };
+    return { rows: r.data || [], total: r.count || 0 };
+  }
+  async function fetchAll(f, onProgress) {
+    if (demo()) return demoFilter(f);
+    var out = [];
+    for (var p = 0; p < 30; p++) {
+      var r = await applyFilter(O.sb.from('cat_sellers_master').select(COLS), f).range(p * 1000, p * 1000 + 999);
+      if (fail(r, '받지 못했어요')) break;
+      out = out.concat(r.data || []); if (onProgress) onProgress(out.length);
+      if (!r.data || r.data.length < 1000) break;
+    }
+    return out;
+  }
+  async function countOf(f) {
+    if (demo()) return demoFilter(f).length;
+    var r = await applyFilter(O.sb.from('cat_sellers_master').select('id', { count: 'exact', head: true }), f);
+    return r.error ? 0 : (r.count || 0);
+  }
+  async function loadGroups() {
+    if (demo()) { S.groups = DEMO.groups.map(function (g) { return Object.assign({}, g, { n: (DEMO.members[g.id] || []).length }); }); return S.groups; }
+    var r = await O.sb.from('cat_sm_groups').select('*, cat_sm_group_members(count)').is('deleted_at', null).order('created_at', { ascending: false });
+    if (fail(r, '그룹을 불러오지 못했어요')) { S.groups = []; return S.groups; }
+    S.groups = (r.data || []).map(function (g) { g.n = g.cat_sm_group_members && g.cat_sm_group_members[0] ? g.cat_sm_group_members[0].count : 0; return g; });
+    return S.groups;
+  }
+
+  /* ================= 1) 셀러 ================= */
+  var SL = { f: { tier: 'seller', status: '', source: '', sort: 'recent', text: '' }, page: 0, rows: [], total: 0, sel: {} };
+
+  async function renderSellers(el, p) {
+    await ready();
+    if (p.query.all) SL.f.tier = '';
+    el.innerHTML =
+      '<div class="head"><div><h1>셀러</h1><p>우리 셀러 · 신청 · 링크 받은 사람과 인플루언서를 인스타 아이디 기준으로 한 명단에 모았어요</p></div>' +
+      '<div class="acts"><button class="btn" type="button" data-act="csv"><i data-i="down"></i>엑셀(CSV) 받기</button>' +
+      '<button class="btn" type="button" data-act="pull" title="공구 사이트의 셀러 신청 · 공구 신청 · 링크 수신자를 지금 합치기"><i data-i="refresh"></i>사이트 신청 합치기</button>' +
+      '<button class="btn pri" type="button" data-act="new"><i data-i="plus"></i>셀러 등록</button></div></div>' +
+      '<div class="kpis" id="slKpis">' + kpi('우리 셀러', '…', '명') + kpi('거래중', '…', '명') + kpi('인플루언서 명단', '…', '명') + kpi('링크 연결됨', '…', '명') + '</div>' +
+      '<div class="card m-sellers-filters">' +
+      chips('tier', [['seller', '우리 셀러'], ['influencer', '인플루언서'], ['', '전체']], SL.f.tier) +
+      chips('status', [['', '모든 상태']].concat(STATUS.map(function (s) { return [s, s]; })), SL.f.status) +
+      '<div class="m-sellers-sel"><select class="input" data-f="source"><option value="">모든 출처</option>' + opts(SOURCES, SL.f.source) + '</select>' +
+      '<select class="input" data-f="sort">' + opts([['recent', '최근 바뀐 순'], ['followers', '팔로워 많은 순'], ['contact', '최근 연락 순'], ['deals', '공구 많은 순'], ['name', '이름 순']], SL.f.sort) + '</select></div>' +
+      '<div class="m-sellers-meta muted small" id="slMeta"></div></div>' +
+      '<div class="card" id="slBody"><div class="empty">불러오는 중…</div></div>';
+    O.onSearch(function (q) { SL.f.text = q; SL.page = 0; drawSellers(); }, '이름 · @아이디 · 담당자 · 소개 검색');
+    el.onclick = onSellersClick;
+    el.onchange = function (e) {
+      var s = e.target.closest('[data-f]'); if (s) { SL.f[s.dataset.f] = s.value; SL.page = 0; drawSellers(); return; }
+      var st = e.target.closest('[data-status]'); if (st) setStatus(st.closest('tr').dataset.id, st.value);
+    };
+    drawSellers(); drawKpis();
+    var meta = $('#slMeta');
+    if (meta && S.settings && S.settings.import_at) meta.textContent = '맥미니 수집 ' + fmt.ago(S.settings.import_at) + ' · ' + (S.settings.import_msg || '');
+  }
+  async function drawKpis() {
+    var v = await Promise.all([countOf({ tier: 'seller' }), countOf({ tier: 'seller', status: '거래중' }), countOf({ tier: 'influencer' }),
+      demo() ? Promise.resolve(DEMO.rows.filter(function (m) { return m.link_id; }).length)
+        : O.sb.from('cat_sellers_master').select('id', { count: 'exact', head: true }).is('deleted_at', null).not('link_id', 'is', null).then(function (r) { return r.count || 0; })]);
+    var box = $('#slKpis'); if (!box) return;
+    box.innerHTML = kpi('우리 셀러', num(v[0]), '명', '시트 · 신청 · 링크 · 직접 등록') + kpi('거래중', num(v[1]), '명', '상태가 거래중인 셀러') +
+      kpi('인플루언서 명단', num(v[2]), '명', '인플루언서 리스트 · 공구 수집 · 시딩') + kpi('링크 연결됨', num(v[3]), '명', '카탈로그 링크를 받은 사람');
+  }
+  async function drawSellers() {
+    var box = $('#slBody'); if (!box) return;
+    var res = await fetchPage(SL.f, SL.page);
+    SL.rows = res.rows; SL.total = res.total;
+    if (!$('#slBody')) return;
+    if (!res.total) { box.innerHTML = '<div class="empty"><b>찾는 셀러가 없어요</b>거름 조건을 바꾸거나 [셀러 등록]으로 추가해 보세요</div>'; return; }
+    box.innerHTML = '<div class="tbl-wrap"><table class="tbl stackable m-sellers-tbl"><thead><tr><th>셀러</th><th class="r">팔로워</th><th>카테고리</th><th>출처</th><th>담당자</th><th>연락처</th><th>상태</th><th>마지막 연락</th><th class="r">관리</th></tr></thead><tbody>' +
+      res.rows.map(sellerRow).join('') + '</tbody></table></div>' + pager(SL.page, res.total);
+  }
+  function sellerRow(m) {
+    return '<tr data-id="' + esc(m.id) + '">' +
+      '<td class="first"><div class="stack"><b>' + esc(m.name || m.ig || '(이름 없음)') + (m.link_id ? ' <span class="badge ok" title="카탈로그 링크를 받은 사람">연결됨</span>' : '') + '</b><small>' + igLink(m.ig) + (m.deals ? ' · 공구 ' + m.deals + '회' + (m.last_deal ? ' (' + esc(m.last_deal) + ')' : '') : '') + '</small></div></td>' +
+      '<td data-l="팔로워" class="r num">' + short(m.followers) + '</td>' +
+      '<td data-l="카테고리">' + esc(m.cat || '기타') + '</td>' +
+      '<td data-l="출처">' + srcBadges(m.sources) + '</td>' +
+      '<td data-l="담당자">' + (m.manager ? esc(m.manager) : '<span class="muted">–</span>') + '</td>' +
+      '<td data-l="연락처" class="small">' + ([m.contact_name, m.phone, m.email].filter(Boolean).map(esc).join('<br>') || '<span class="muted">–</span>') + '</td>' +
+      '<td data-l="상태"><select class="input m-sellers-st st-' + esc(ST_CLS[m.status] || 'none') + '" data-status aria-label="상태">' + opts(STATUS, m.status) + '</select></td>' +
+      '<td data-l="마지막 연락" class="nowrap">' + fmt.ago(m.last_contact_at) + '</td>' +
+      '<td data-l="" class="r"><div class="acts">' +
+      '<button class="btn sm" type="button" data-act="edit">' + icon('edit') + '수정</button>' +
+      '<button class="btn sm" type="button" data-act="link" title="카탈로그 링크 만들기">' + icon('link') + '링크</button>' +
+      '<button class="btn sm" type="button" data-act="copy" title="이름 · 인스타 주소 복사">' + icon('copy') + '</button>' +
+      '<button class="btn sm bad" type="button" data-act="del" aria-label="삭제">' + icon('trash') + '</button></div></td></tr>';
+  }
+  function pager(page, total) {
+    var last = Math.max(0, Math.ceil(total / PAGE) - 1);
+    return '<div class="tbl-foot"><span>' + num(total) + '명 중 ' + num(page * PAGE + 1) + '–' + num(Math.min(total, page * PAGE + PAGE)) + '</span><span style="flex:1"></span>' +
+      '<button class="btn sm" type="button" data-page="' + (page - 1) + '"' + (page <= 0 ? ' disabled' : '') + '>이전</button>' +
+      '<span class="num">' + (page + 1) + ' / ' + (last + 1) + '</span>' +
+      '<button class="btn sm" type="button" data-page="' + (page + 1) + '"' + (page >= last ? ' disabled' : '') + '>다음</button></div>';
+  }
+  function rowById(id) { return SL.rows.find(function (x) { return x.id === id; }) || DEMO.rows.find(function (x) { return x.id === id; }); }
+  async function onSellersClick(e) {
+    var c = e.target.closest('[data-chips] .chip');
+    if (c) { SL.f[c.parentNode.dataset.chips] = c.dataset.v; SL.page = 0; $$('.chip', c.parentNode).forEach(function (x) { x.classList.toggle('on', x === c); }); drawSellers(); return; }
+    var pg = e.target.closest('[data-page]'); if (pg && !pg.disabled) { SL.page = +pg.dataset.page; drawSellers(); window.scrollTo(0, 0); return; }
+    var b = e.target.closest('[data-act]'); if (!b) return;
+    var act = b.dataset.act, tr = b.closest('tr'), m = tr ? rowById(tr.dataset.id) : null;
+    if (act === 'new') return editSeller(null);
+    if (act === 'csv') return exportCsv(b);
+    if (act === 'pull') {
+      if (demo()) return demoNote();
+      b.disabled = true; var r = await O.sb.rpc('cat_sm_pull_site'); b.disabled = false;
+      if (!fail(r, '합치지 못했어요')) { O.toast('사이트 신청 · 링크 ' + (r.data || 0) + '줄을 명단에 합쳤어요'); drawSellers(); drawKpis(); }
+      return;
+    }
+    if (!m) return;
+    if (act === 'edit') return editSeller(m);
+    if (act === 'link') return makeLink(m);
+    if (act === 'copy') {
+      var t = [m.name, m.ig ? '@' + m.ig : '', m.ig ? 'https://www.instagram.com/' + m.ig + '/' : '', m.phone, m.email].filter(Boolean).join(' · ');
+      O.toast(await copyText(t) ? '복사했어요' : '복사하지 못했어요', false); return;
+    }
+    if (act === 'del') {
+      if (!(await O.confirm('이 셀러를 지울까요?', (m.name || '@' + m.ig) + ' — 명단에서 빠지고 수집기가 다시 넣지 않아요. 이력은 남아요.', '삭제'))) return;
+      if (demo()) { m.deleted_at = new Date().toISOString(); demoNote(); drawSellers(); return; }
+      var d = await O.sb.from('cat_sellers_master').update({ deleted_at: new Date().toISOString(), updated_by: '관리자' }).eq('id', m.id);
+      if (!fail(d, '지우지 못했어요')) { O.toast('지웠어요'); drawSellers(); drawKpis(); }
+    }
+  }
+  async function setStatus(id, st) {
+    var m = rowById(id); if (!m) return;
+    if (demo()) { m.status = st; demoNote(); drawSellers(); return; }
+    var r = await O.sb.from('cat_sellers_master').update({ status: st, updated_by: '관리자' }).eq('id', id);
+    if (!fail(r, '상태를 바꾸지 못했어요')) { m.status = st; O.toast('상태: ' + st); drawSellers(); }
+  }
+  async function exportCsv(b) {
+    var old = b.innerHTML; b.disabled = true;
+    var rows = await fetchAll(SL.f, function (n) { b.textContent = n + '명 받는 중…'; });
+    b.disabled = false; b.innerHTML = old;
+    var head = ['이름', '인스타 아이디', '인스타 주소', '팔로워', '참여율(%)', '카테고리', '출처', '구분', '상태', '담당자', '실명 · 담당', '연락처', '이메일', '공구 횟수', '마지막 공구', '마지막 연락', '메모', '유튜브', '등록일'];
+    O.csv([head].concat(rows.map(function (m) {
+      return [m.name, m.ig, m.ig ? 'https://www.instagram.com/' + m.ig + '/' : '', m.followers, m.er, m.cat, (m.sources || []).join(' / '), m.tier === 'seller' ? '셀러' : '인플루언서',
+        m.status, m.manager, m.contact_name, m.phone, m.email, m.deals, m.last_deal, m.last_contact_at ? fmt.date(m.last_contact_at) : '', m.memo, m.youtube, fmt.date(m.created_at)];
+    })), '셀러명단_' + new Date().toISOString().slice(0, 10) + '.csv');
+  }
+
+  function sellerForm(m) {
+    m = m || {};
+    return '<form class="m-sellers-form" onsubmit="return false">' +
+      '<div class="row2"><div class="field"><label>셀러명 · 활동명<span class="req">*</span></label><input class="input" name="name" maxlength="100" value="' + esc(m.name || '') + '"></div>' +
+      '<div class="field"><label>인스타 아이디 또는 주소</label><input class="input" name="ig" maxlength="200" placeholder="예: @abc 또는 instagram.com/abc" value="' + esc(m.ig || '') + '"></div></div>' +
+      '<div class="row3"><div class="field"><label>플랫폼</label><select class="input" name="platform">' + opts(PLATS.concat([['etc', '기타']]), m.platform || 'instagram') + '</select></div>' +
+      '<div class="field"><label>팔로워</label><input class="input" name="followers" type="number" min="0" value="' + esc(m.followers == null ? '' : m.followers) + '"></div>' +
+      '<div class="field"><label>카테고리</label><select class="input" name="category"><option value="">' + esc(m.category_auto ? '자동: ' + m.category_auto : '고르기') + '</option>' + opts(CATS, m.category || '') + '</select></div></div>' +
+      '<div class="row3"><div class="field"><label>상태</label><select class="input" name="status">' + opts(STATUS, m.status || '대기') + '</select></div>' +
+      '<div class="field"><label>우리 담당자</label><input class="input" name="manager" maxlength="50" value="' + esc(m.manager || '') + '"></div>' +
+      '<div class="field"><label>구분</label><select class="input" name="tier">' + opts([['seller', '우리 셀러'], ['influencer', '인플루언서']], m.tier || 'seller') + '</select></div></div>' +
+      '<div class="row3"><div class="field"><label>실명 · 연락 담당</label><input class="input" name="contact_name" maxlength="50" value="' + esc(m.contact_name || '') + '"></div>' +
+      '<div class="field"><label>연락처</label><input class="input" name="phone" maxlength="50" inputmode="tel" value="' + esc(m.phone || '') + '"></div>' +
+      '<div class="field"><label>이메일</label><input class="input" name="email" maxlength="120" value="' + esc(m.email || '') + '"></div></div>' +
+      '<div class="field"><label>메모</label><textarea class="input" name="memo" maxlength="1000">' + esc(m.memo || '') + '</textarea></div>' +
+      (m.id ? '<div class="m-sellers-hist"><h4>이력</h4><div data-hist class="muted small">불러오는 중…</div></div>' : '') +
+      '<div class="gate-err" data-err hidden></div></form>';
+  }
+  function igFrom(v) {
+    v = String(v || '').trim(); if (!v) return null;
+    var mm = v.match(/instagram\.com\/([A-Za-z0-9_.]+)/i); if (mm) v = mm[1];
+    v = v.replace(/^@/, '').replace(/\/.*$/, '').toLowerCase();
+    return /^[a-z0-9_.]{1,30}$/.test(v) ? v : '';
+  }
+  function editSeller(m) {
+    var wrap = document.createElement('div'); wrap.innerHTML = sellerForm(m);
+    var close = O.modal({
+      title: m ? '셀러 수정' : '셀러 등록', wide: true, body: wrap,
+      actions: [{ label: '취소' }, {
+        label: m ? '저장' : '등록', primary: true, onClick: async function (cl) {
+          var f = $('form', wrap), g = function (n) { return f.elements[n].value.trim(); }, err = $('[data-err]', wrap);
+          var ig = igFrom(g('ig'));
+          if (!g('name') && !ig) { err.hidden = false; err.textContent = '셀러명이나 인스타 아이디 중 하나는 적어 주세요'; return; }
+          if (ig === '') { err.hidden = false; err.textContent = '인스타 아이디 모양이 아니에요 (영문 · 숫자 · _ · . 만)'; return; }
+          var row = {
+            name: g('name') || null, ig: ig, platform: g('platform'), followers: g('followers') === '' ? null : +g('followers'), category: g('category') || null,
+            status: g('status'), manager: g('manager') || null, tier: g('tier'), contact_name: g('contact_name') || null, phone: g('phone') || null, email: g('email') || null,
+            memo: g('memo') || null, updated_by: '관리자'
+          };
+          if (demo()) { if (m) Object.assign(m, row, { cat: row.category || m.category_auto || '기타' }); else DEMO.rows.unshift(Object.assign({ id: 'demo-' + Date.now(), sources: ['직접 등록'], cat: row.category || '기타', created_at: new Date().toISOString() }, row)); demoNote(); cl(); drawSellers(); return; }
+          var r;
+          if (m) r = await O.sb.from('cat_sellers_master').update(row).eq('id', m.id);
+          else {
+            row.key = ig ? 'ig:' + ig : 'nm:' + row.name.replace(/\s/g, '').toLowerCase();
+            row.sources = ['직접 등록'];
+            var ex = await O.sb.from('cat_sellers_master').select('id,deleted_at,name').eq('key', row.key).maybeSingle();
+            if (ex.data && !ex.data.deleted_at) { err.hidden = false; err.textContent = '이미 명단에 있어요: ' + (ex.data.name || row.key) + ' — 검색해서 수정해 주세요'; return; }
+            r = ex.data ? await O.sb.from('cat_sellers_master').update(Object.assign({}, row, { deleted_at: null })).eq('id', ex.data.id) : await O.sb.from('cat_sellers_master').insert(row);
+          }
+          if (r.error) { err.hidden = false; err.textContent = '저장하지 못했어요: ' + (r.error.code === '23505' ? '같은 인스타 아이디가 이미 있어요' : r.error.message); return; }
+          O.toast(m ? '저장했어요' : '등록했어요'); cl(); drawSellers(); drawKpis();
+        }
+      }]
+    });
+    if (m && m.id) loadHist(m.id, $('[data-hist]', wrap));
+    return close;
+  }
+  async function loadHist(id, box) {
+    if (!box) return;
+    if (demo()) { box.textContent = '예시 데이터에는 이력이 없어요'; return; }
+    var r = await O.sb.from('cat_sellers_master_log').select('*').eq('seller_id', id).order('at', { ascending: false }).limit(30);
+    if (r.error) { box.textContent = '이력을 불러오지 못했어요'; return; }
+    box.innerHTML = (r.data || []).map(function (h) {
+      var ch = Object.keys(h.changes || {}).map(function (k) {
+        var v = h.changes[k]; if (Array.isArray(v)) return esc(k) + ': ' + esc(JSON.stringify(v[0])) + ' → ' + esc(JSON.stringify(v[1]));
+        return esc(k) + ': ' + esc(typeof v === 'string' ? v : JSON.stringify(v));
+      }).join(' · ');
+      return '<div class="m-sellers-hrow"><span class="num">' + esc(fmt.date(h.at)) + ' ' + esc(new Date(h.at).toTimeString().slice(0, 5)) + '</span><b>' + esc(h.action) + '</b><span>' + esc(h.by || '') + '</span><span class="m-sellers-ch">' + ch + '</span></div>';
+    }).join('') || '이력이 없어요';
+  }
+  async function makeLink(m) {
+    if (demo()) return demoNote();
+    var r = await O.sb.rpc('cat_sm_make_link', { p_seller: m.id });
+    if (fail(r, '링크를 만들지 못했어요')) return;
+    var url = SITE + '/c/?t=' + encodeURIComponent(r.data);
+    m.link_id = m.link_id || 'new';
+    O.modal({
+      title: '카탈로그 링크', body: '<p class="muted" style="margin:0 0 10px">' + esc(m.name || '@' + m.ig) + ' 전용 링크예요. [링크 관리]에서 방문 · 제안서를 볼 수 있어요.</p><div class="urlbox"><input class="input" readonly value="' + esc(url) + '"></div>',
+      actions: [{ label: '링크 관리로', onClick: function (cl) { cl(); O.go('links'); } }, { label: '복사', primary: true, onClick: async function (cl) { O.toast(await copyText(url) ? '링크를 복사했어요' : '복사하지 못했어요'); cl(); } }]
+    });
+    drawSellers();
+  }
+
+  O.register({ id: 'sellers', group: 'seller', order: 10, title: '셀러', icon: 'users', routes: ['sellers'], render: renderSellers });
+
+  /* ================= 2) 인플루언서 찾기 · 그룹 ================= */
+  var IF = { f: { cat: '', plat: '', band: '', er: '', sort: 'followers', text: '', tier: '' }, page: 0, rows: [], total: 0, view: 'card', sel: {} };
+  try { IF.view = localStorage.getItem('m-sellers-view') || 'card'; } catch (e) { IF.view = 'card'; }
+
+  async function renderFind(el, p) {
+    await ready();
+    var tab = p.query.tab === 'groups' ? 'groups' : 'find';
+    if (p.path[1]) return renderGroup(el, p.path[1]);
+    el.innerHTML = '<div class="head"><div><h1>인플루언서 찾기</h1><p>조건으로 거른 뒤 체크해서 그룹에 담고, 그룹으로 협업 제안을 보내요</p></div>' +
+      '<div class="acts"><button class="btn" type="button" data-act="newgroup"><i data-i="plus"></i>새 그룹</button></div></div>' +
+      '<div class="tabs"><a class="tab' + (tab === 'find' ? ' on' : '') + '" href="#/influencers">찾기</a><a class="tab' + (tab === 'groups' ? ' on' : '') + '" href="#/influencers?tab=groups">그룹</a></div>' +
+      '<div id="ifBody"></div>';
+    el.onclick = onFindClick;
+    el.onchange = function (e) {
+      var s = e.target.closest('[data-f]'); if (s) { IF.f[s.dataset.f] = s.value; IF.page = 0; drawFind(); return; }
+      var ck = e.target.closest('[data-ck]'); if (ck) { var id = ck.dataset.ck; if (ck.checked) IF.sel[id] = true; else delete IF.sel[id]; drawSelBar(); $$('[data-card="' + id + '"]').forEach(function (x) { x.classList.toggle('on', ck.checked); }); return; }
+      var all = e.target.closest('[data-ckall]'); if (all) { IF.rows.forEach(function (m) { if (all.checked) IF.sel[m.id] = true; else delete IF.sel[m.id]; }); drawFindList(); }
+    };
+    if (tab === 'groups') { O.onSearch(null); drawGroups(); return; }
+    O.onSearch(function (q) { IF.f.text = q; IF.page = 0; drawFind(); }, '이름 · @아이디 · 소개 글 검색');
+    $('#ifBody').innerHTML =
+      '<div class="card m-sellers-filters">' +
+      '<div class="m-sellers-frow"><span class="m-sellers-fl">카테고리</span>' + chips('cat', [['', '전체']].concat(CATS.map(function (c) { return [c, c]; })), IF.f.cat) + '</div>' +
+      '<div class="m-sellers-frow"><span class="m-sellers-fl">플랫폼</span>' + chips('plat', [['', '전체']].concat(PLATS), IF.f.plat) + '</div>' +
+      '<div class="m-sellers-frow"><span class="m-sellers-fl">팔로워</span>' + chips('band', BANDS, IF.f.band) + '</div>' +
+      '<div class="m-sellers-frow m-sellers-sel"><select class="input" data-f="er">' + opts([['', '참여율 전체'], ['1', '참여율 1% 이상'], ['2', '참여율 2% 이상'], ['4', '참여율 4% 이상']], IF.f.er) + '</select>' +
+      '<select class="input" data-f="tier">' + opts([['', '셀러 + 인플루언서'], ['influencer', '인플루언서만'], ['seller', '우리 셀러만']], IF.f.tier) + '</select>' +
+      '<select class="input" data-f="sort">' + opts([['followers', '팔로워 많은 순'], ['er', '참여율 높은 순'], ['recent', '최근 바뀐 순'], ['contact', '최근 연락 순']], IF.f.sort) + '</select>' +
+      '<span style="flex:1"></span><div class="m-sellers-view">' +
+      '<button type="button" class="btn sm' + (IF.view === 'card' ? ' pri' : '') + '" data-view="card">카드</button><button type="button" class="btn sm' + (IF.view === 'table' ? ' pri' : '') + '" data-view="table">표</button></div></div></div>' +
+      '<div id="ifList"><div class="card empty">불러오는 중…</div></div><div class="m-sellers-selbar" id="ifSel" hidden></div>';
+    drawFind();
+  }
+  async function drawFind() {
+    var res = await fetchPage(IF.f, IF.page);
+    IF.rows = res.rows; IF.total = res.total;
+    drawFindList(); drawSelBar();
+  }
+  function drawFindList() {
+    var box = $('#ifList'); if (!box) return;
+    if (!IF.total) { box.innerHTML = '<div class="card empty"><b>조건에 맞는 사람이 없어요</b>거름 조건을 넓혀 보세요</div>'; return; }
+    var allOn = IF.rows.length && IF.rows.every(function (m) { return IF.sel[m.id]; });
+    var head = '<div class="m-sellers-lhead"><label class="m-sellers-ck"><input type="checkbox" data-ckall' + (allOn ? ' checked' : '') + '> 이 쪽 모두 고르기</label><span class="muted small">' + num(IF.total) + '명</span></div>';
+    if (IF.view === 'table') {
+      box.innerHTML = '<div class="card">' + head + '<div class="tbl-wrap"><table class="tbl stackable"><thead><tr><th></th><th>이름</th><th class="r">팔로워</th><th class="r">참여율</th><th>카테고리</th><th>출처</th><th>상태</th><th>마지막 연락</th></tr></thead><tbody>' +
+        IF.rows.map(function (m) {
+          return '<tr data-card="' + esc(m.id) + '" class="' + (IF.sel[m.id] ? 'on' : '') + '"><td data-l=""><input type="checkbox" data-ck="' + esc(m.id) + '"' + (IF.sel[m.id] ? ' checked' : '') + ' aria-label="고르기"></td>' +
+            '<td class="first"><div class="stack"><b>' + esc(m.name || m.ig || '') + '</b><small>' + igLink(m.ig) + '</small></div></td>' +
+            '<td data-l="팔로워" class="r num">' + short(m.followers) + '</td><td data-l="참여율" class="r num">' + fmt.pct(m.er) + '</td>' +
+            '<td data-l="카테고리">' + esc(m.cat) + '</td><td data-l="출처">' + srcBadges(m.sources) + '</td><td data-l="상태">' + stBadge(m.status) + '</td><td data-l="마지막 연락">' + fmt.ago(m.last_contact_at) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' + pager(IF.page, IF.total) + '</div>';
+      return;
+    }
+    box.innerHTML = '<div class="card m-sellers-cardwrap">' + head + '<div class="m-sellers-cards">' + IF.rows.map(function (m) {
+      return '<label class="m-sellers-card' + (IF.sel[m.id] ? ' on' : '') + '" data-card="' + esc(m.id) + '"><input type="checkbox" data-ck="' + esc(m.id) + '"' + (IF.sel[m.id] ? ' checked' : '') + '>' +
+        '<div class="m-sellers-av">' + esc(((m.name || m.ig || '?').trim()[0] || '?').toUpperCase()) + '</div>' +
+        '<div class="m-sellers-cn"><b>' + esc(m.name || m.ig || '') + '</b><small>' + igLink(m.ig) + '</small></div>' +
+        '<div class="m-sellers-cs"><span><b class="num">' + short(m.followers) + '</b>팔로워</span><span><b class="num">' + fmt.pct(m.er) + '</b>참여율</span></div>' +
+        '<div class="m-sellers-ct"><span class="badge pri">' + esc(m.cat) + '</span>' + (m.tier === 'seller' ? '<span class="badge ok">우리 셀러</span>' : '') + (m.last_contact_at ? '<span class="badge">연락 ' + esc(fmt.ago(m.last_contact_at)) + '</span>' : '') + '</div>' +
+        (m.bio ? '<p class="m-sellers-bio">' + esc(m.bio.slice(0, 80)) + '</p>' : '') + '</label>';
+    }).join('') + '</div>' + pager(IF.page, IF.total) + '</div>';
+  }
+  function drawSelBar() {
+    var bar = $('#ifSel'); if (!bar) return;
+    var n = Object.keys(IF.sel).length;
+    bar.hidden = !n;
+    bar.innerHTML = '<b>' + n + '명 골랐어요</b><button class="btn sm ghost" type="button" data-act="selclear">고르기 풀기</button><span style="flex:1"></span><button class="btn pri" type="button" data-act="togroup">' + icon('users') + '그룹에 담기</button>';
+  }
+  async function onFindClick(e) {
+    var c = e.target.closest('[data-chips] .chip');
+    if (c) { IF.f[c.parentNode.dataset.chips] = c.dataset.v; IF.page = 0; $$('.chip', c.parentNode).forEach(function (x) { x.classList.toggle('on', x === c); }); drawFind(); return; }
+    var v = e.target.closest('[data-view]');
+    if (v) { IF.view = v.dataset.view; try { localStorage.setItem('m-sellers-view', IF.view); } catch (er) { /* 저장 안 돼도 됨 */ } $$('[data-view]').forEach(function (x) { x.classList.toggle('pri', x === v); }); drawFindList(); return; }
+    var pg = e.target.closest('[data-page]'); if (pg && !pg.disabled) { IF.page = +pg.dataset.page; drawFind(); window.scrollTo(0, 0); return; }
+    var b = e.target.closest('[data-act]'); if (!b) return;
+    var act = b.dataset.act;
+    if (act === 'selclear') { IF.sel = {}; drawFindList(); drawSelBar(); return; }
+    if (act === 'togroup') return toGroup(Object.keys(IF.sel));
+    if (act === 'newgroup') return newGroup().then(function () { if ($('#ifGroups')) drawGroups(); });
+    if (act === 'gdel') {
+      var g = S.groups.find(function (x) { return x.id === b.dataset.id; }); if (!g) return;
+      if (!(await O.confirm('그룹을 지울까요?', g.name + ' — 담긴 사람은 명단에 그대로 남아요. 보낸 제안 기록도 남아요.', '삭제'))) return;
+      if (demo()) return demoNote();
+      var r = await O.sb.from('cat_sm_groups').update({ deleted_at: new Date().toISOString() }).eq('id', g.id);
+      if (!fail(r, '지우지 못했어요')) { O.toast('그룹을 지웠어요'); drawGroups(); }
+    }
+  }
+  function groupFields(withSelect) {
+    return (withSelect && S.groups.length ? '<div class="field"><label>담을 그룹</label><select class="input" name="gid"><option value="">＋ 새 그룹 만들기</option>' +
+      S.groups.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + ' (' + g.n + '/' + g.max_members + '명)</option>'; }).join('') + '</select></div>' : '') +
+      '<div data-newg><div class="field"><label>새 그룹 이름<span class="req">*</span></label><input class="input" name="gname" maxlength="60" placeholder="새 그룹 이름 (예: 콤부차 제안 예정)"></div>' +
+      '<div class="field"><label>그룹 최대 인원</label><input class="input" name="gmax" type="number" min="1" max="5000" value="100"></div></div>' +
+      '<p class="muted small" style="margin:0">이미 그룹에 있는 사람은 건너뛰고, 최대 인원이 차면 나머지는 담지 않아요.</p><div class="gate-err" data-err hidden></div>';
+  }
+  async function createGroup(wrap) {
+    var f = function (n) { var x = $('[name="' + n + '"]', wrap); return x ? x.value.trim() : ''; }, err = $('[data-err]', wrap);
+    if (!f('gname')) { err.hidden = false; err.textContent = '그룹 이름을 적어 주세요'; return null; }
+    var row = { name: f('gname'), max_members: Math.max(1, Math.min(5000, +f('gmax') || 100)) };
+    if (demo()) { var g = Object.assign({ id: 'demo-g' + Date.now(), n: 0, created_at: new Date().toISOString() }, row); DEMO.groups.unshift(g); DEMO.members[g.id] = []; return g; }
+    var r = await O.sb.from('cat_sm_groups').insert(row).select().single();
+    if (r.error) { err.hidden = false; err.textContent = r.error.code === '23505' ? '같은 이름의 그룹이 있어요' : '그룹을 만들지 못했어요: ' + r.error.message; return null; }
+    return r.data;
+  }
+  async function newGroup() {
+    await loadGroups();
+    var wrap = document.createElement('div'); wrap.innerHTML = groupFields(false);
+    return new Promise(function (res) {
+      O.modal({ title: '새 그룹', body: wrap, onClose: res, actions: [{ label: '취소' }, { label: '만들기', primary: true, onClick: async function (cl) { var g = await createGroup(wrap); if (g) { O.toast('그룹을 만들었어요: ' + g.name); cl(); } } }] });
+    });
+  }
+  async function toGroup(ids) {
+    if (!ids.length) return;
+    await loadGroups();
+    var wrap = document.createElement('div'); wrap.innerHTML = '<p style="margin:0 0 12px"><b>' + ids.length + '명</b>을 그룹에 담아요.</p>' + groupFields(true);
+    var sel = $('[name="gid"]', wrap), ng = $('[data-newg]', wrap);
+    if (sel) sel.onchange = function () { ng.hidden = !!sel.value; };
+    O.modal({
+      title: '그룹에 담기', body: wrap, actions: [{ label: '취소' }, {
+        label: '담기', primary: true, onClick: async function (cl) {
+          var gid = sel && sel.value, g = gid ? S.groups.find(function (x) { return x.id === gid; }) : await createGroup(wrap);
+          if (!g) return;
+          var res;
+          if (demo()) {
+            var list = DEMO.members[g.id] || (DEMO.members[g.id] = []), exist = 0, added = 0, full = 0;
+            ids.forEach(function (id) { if (list.indexOf(id) >= 0) exist++; else if (list.length < g.max_members) { list.push(id); added++; } else full++; });
+            res = { added: added, exist: exist, full: full }; demoNote();
+          } else {
+            var r = await O.sb.rpc('cat_sm_group_add', { p_group: g.id, p_ids: ids });
+            if (fail(r, '담지 못했어요')) return;
+            res = r.data;
+          }
+          O.toast(g.name + '에 ' + res.added + '명 담았어요' + (res.exist ? ' · 이미 있음 ' + res.exist : '') + (res.full ? ' · 인원 초과 ' + res.full : ''));
+          IF.sel = {}; cl(); drawFindList(); drawSelBar();
+        }
+      }]
+    });
+  }
+  async function drawGroups() {
+    var box = $('#ifBody'); if (!box) return;
+    box.innerHTML = '<div class="card" id="ifGroups"><div class="empty">불러오는 중…</div></div>';
+    var gs = await loadGroups(); box = $('#ifGroups'); if (!box) return;
+    if (!gs.length) { box.innerHTML = '<div class="empty"><b>아직 그룹이 없어요</b>[찾기]에서 사람을 체크한 뒤 [그룹에 담기]로 만들어요</div>'; return; }
+    box.innerHTML = '<div class="tbl-wrap"><table class="tbl stackable"><thead><tr><th>그룹</th><th class="r">인원</th><th>만든 날</th><th class="r">관리</th></tr></thead><tbody>' + gs.map(function (g) {
+      return '<tr><td class="first"><div class="stack"><b><a href="#/influencers/' + esc(g.id) + '">' + esc(g.name) + '</a></b>' + (g.memo ? '<small>' + esc(g.memo) + '</small>' : '') + '</div></td>' +
+        '<td data-l="인원" class="r num">' + g.n + ' / ' + g.max_members + '명</td><td data-l="만든 날">' + fmt.date(g.created_at) + '</td>' +
+        '<td data-l="" class="r"><div class="acts"><a class="btn sm" href="#/influencers/' + esc(g.id) + '">보기</a><a class="btn sm pri" href="#/offers?new=' + esc(g.id) + '">' + icon('send') + '제안 보내기</a>' +
+        '<button class="btn sm bad" type="button" data-act="gdel" data-id="' + esc(g.id) + '" aria-label="삭제">' + icon('trash') + '</button></div></td></tr>';
+    }).join('') + '</tbody></table></div>';
+  }
+  async function renderGroup(el, gid) {
+    await loadGroups();
+    var g = S.groups.find(function (x) { return x.id === gid; });
+    O.onSearch(null);
+    if (!g) { el.innerHTML = '<div class="card empty"><b>그룹이 없어요</b><a href="#/influencers?tab=groups">그룹 목록으로</a></div>'; return; }
+    el.innerHTML = '<div class="head"><div><a class="back" href="#/influencers?tab=groups">' + icon('chev') + '그룹</a><h1>' + esc(g.name) + '</h1><p>' + g.n + ' / ' + g.max_members + '명</p></div>' +
+      '<div class="acts"><a class="btn pri" href="#/offers?new=' + esc(g.id) + '">' + icon('send') + '이 그룹에 제안 보내기</a></div></div><div class="card" id="gmBody"><div class="empty">불러오는 중…</div></div>';
+    var rows;
+    if (demo()) rows = (DEMO.members[g.id] || []).map(function (id) { return DEMO.rows.find(function (m) { return m.id === id; }); }).filter(Boolean);
+    else {
+      var r = await O.sb.from('cat_sm_group_members').select('added_at, m:cat_sellers_master(' + COLS + ')').eq('group_id', g.id).order('added_at');
+      if (fail(r, '그룹 사람을 불러오지 못했어요')) return;
+      rows = (r.data || []).map(function (x) { return x.m; }).filter(Boolean);
+    }
+    var box = $('#gmBody'); if (!box) return;
+    if (!rows.length) { box.innerHTML = '<div class="empty"><b>담긴 사람이 없어요</b><a href="#/influencers">인플루언서 찾기</a>에서 담아 보세요</div>'; return; }
+    box.innerHTML = '<div class="tbl-wrap"><table class="tbl stackable"><thead><tr><th>이름</th><th class="r">팔로워</th><th>카테고리</th><th>상태</th><th>마지막 연락</th><th class="r"></th></tr></thead><tbody>' + rows.map(function (m) {
+      return '<tr data-id="' + esc(m.id) + '"><td class="first"><div class="stack"><b>' + esc(m.name || m.ig || '') + '</b><small>' + igLink(m.ig) + '</small></div></td><td data-l="팔로워" class="r num">' + short(m.followers) + '</td>' +
+        '<td data-l="카테고리">' + esc(m.cat) + '</td><td data-l="상태">' + stBadge(m.status) + '</td><td data-l="마지막 연락">' + fmt.ago(m.last_contact_at) + '</td>' +
+        '<td data-l="" class="r"><button class="btn sm" type="button" data-rm>빼기</button></td></tr>';
+    }).join('') + '</tbody></table></div>';
+    box.onclick = async function (e) {
+      var b = e.target.closest('[data-rm]'); if (!b) return;
+      var id = b.closest('tr').dataset.id;
+      if (demo()) { DEMO.members[g.id] = DEMO.members[g.id].filter(function (x) { return x !== id; }); demoNote(); renderGroup(el, gid); return; }
+      var r = await O.sb.from('cat_sm_group_members').delete().eq('group_id', g.id).eq('seller_id', id);
+      if (!fail(r, '빼지 못했어요')) { O.toast('그룹에서 뺐어요'); renderGroup(el, gid); }
+    };
+  }
+
+  O.register({ id: 'influencers', group: 'seller', order: 20, title: '인플루언서 찾기', icon: 'search', routes: ['influencers'], render: renderFind });
+
+  /* ================= 3) 협업 제안 (인스타 DM) ================= */
+  var OF = { open: {} };
+  async function loadOffers() {
+    if (demo()) return { offers: DEMO.offers, dms: DEMO.dms };
+    var a = await Promise.all([
+      O.sb.from('cat_sm_offers').select('*').is('deleted_at', null).order('created_at', { ascending: false }).limit(100),
+      O.sb.from('cat_sm_dm').select('id,offer_id,seller_id,ig,status,error,text,sent_at,reply_at,reply_text,created_at').order('id', { ascending: false }).limit(5000)
+    ]);
+    fail(a[0], '제안을 불러오지 못했어요'); fail(a[1], '발송 결과를 불러오지 못했어요');
+    return { offers: a[0].data || [], dms: a[1].data || [] };
+  }
+  async function loadSettings() {
+    if (demo()) return DEMO.settings;
+    var r = await O.sb.from('cat_sm_settings').select('*').eq('id', 1).maybeSingle();
+    S.settings = r.data || S.settings; return S.settings;
+  }
+  async function renderOffers(el, p) {
+    await ready();
+    O.onSearch(null);
+    await loadGroups();
+    if (p.query.new !== undefined) return renderNewOffer(el, p.query.new, p.query.edit);
+    el.innerHTML = '<div class="head"><div><h1>협업 제안</h1><p>그룹을 골라 인스타 DM 제안을 보내고, 보낸 결과를 확인해요</p></div>' +
+      '<div class="acts"><a class="btn pri" href="#/offers?new="><i data-i="plus"></i>새 제안</a></div></div>' +
+      '<div class="kpis" id="ofKpis"></div><div class="card m-sellers-sender" id="ofSender"></div><div class="card" id="ofList"><div class="empty">불러오는 중…</div></div>';
+    el.onclick = onOffersClick;
+    drawOffers();
+  }
+  async function drawOffers() {
+    var d = await loadOffers(), st = await loadSettings();
+    OF.data = d;
+    var c = { 대기: 0, 보냄: 0, 답장: 0, 실패: 0 };
+    d.dms.forEach(function (x) { if (x.status === '보내는 중') c.대기++; else if (c[x.status] != null) c[x.status]++; });
+    var k = $('#ofKpis'); if (!k) return;
+    var sentAll = c.보냄 + c.답장;
+    k.innerHTML = kpi('보낸 제안', d.offers.filter(function (o) { return o.status !== '초안'; }).length, '건', '초안 ' + d.offers.filter(function (o) { return o.status === '초안'; }).length + '건') +
+      kpi('대기 중 DM', c.대기, '통', st.send_on ? '하루 ' + st.day_max + '통 · ' + st.gap_min + '분 간격' : '보내기 꺼짐 — 쌓아 두기만') +
+      kpi('보낸 DM', sentAll, '통', '답장률 ' + (sentAll ? Math.round(c.답장 / sentAll * 100) : 0) + '%') + kpi('답장 · 실패', c.답장 + ' · ' + c.실패, '', '답장은 인스타에서 직접 이어 주세요');
+    var beatOk = st.beat_at && Date.now() - new Date(st.beat_at) < 40 * 60e3;
+    $('#ofSender').innerHTML = '<div class="m-sellers-sw"><button class="switch" type="button" data-act="sendsw" aria-checked="' + (st.send_on ? 'true' : 'false') + '" aria-label="실제로 보내기"></button>' +
+      '<div><b>' + (st.send_on ? '보내기 켜짐 — 맥미니가 실제로 DM 을 보내요' : '보내기 꺼짐 — 대기열에만 쌓여요') + '</b><small class="muted">발송기 ' + (st.beat_at ? (beatOk ? '살아 있음 · ' : '⚠ 멈춤 · ') + fmt.ago(st.beat_at) : '아직 연결 전') +
+      (st.sender_ig ? ' · 보내는 계정 @' + esc(st.sender_ig) : '') + (st.beat_msg ? ' · ' + esc(st.beat_msg) : '') + '</small></div></div>' +
+      '<div class="m-sellers-lim"><label>하루 최대 <input class="input" type="number" min="0" max="200" data-set="day_max" value="' + st.day_max + '">통</label>' +
+      '<label>간격 <input class="input" type="number" min="1" max="240" data-set="gap_min" value="' + st.gap_min + '">분</label>' +
+      '<label title="다른 제안이라도 이 기간 안에 DM 을 받은 사람은 건너뜀">같은 사람 쉬는 기간 <input class="input" type="number" min="0" max="365" data-set="cooldown_days" value="' + st.cooldown_days + '">일</label>' +
+      '<button class="btn sm" type="button" data-act="saveset">저장</button></div>';
+    var box = $('#ofList');
+    if (!d.offers.length) { box.innerHTML = '<div class="empty"><b>아직 제안이 없어요</b>[새 제안]에서 그룹과 문구를 정해 보세요</div>'; return; }
+    box.innerHTML = '<div class="tbl-wrap"><table class="tbl stackable"><thead><tr><th>제안</th><th>그룹</th><th>상태</th><th class="r">대기</th><th class="r">보냄</th><th class="r">답장</th><th class="r">실패</th><th>보낸 날</th><th class="r">관리</th></tr></thead><tbody>' +
+      d.offers.map(function (o) {
+        var mine = d.dms.filter(function (x) { return x.offer_id === o.id; }), n = function (s) { return mine.filter(function (x) { return s.indexOf(x.status) >= 0; }).length; };
+        var g = S.groups.find(function (x) { return x.id === o.group_id; });
+        var tr = '<tr data-id="' + esc(o.id) + '" class="' + (OF.open[o.id] ? 'open' : '') + '"><td class="first"><div class="stack"><b><button class="m-sellers-tlink" type="button" data-act="toggle">' + esc(o.title) + '</button></b><small>' + esc(o.brand || '') + (o.link_mode === 'each' ? ' · 사람마다 링크' : o.link_mode === 'fixed' ? ' · 고정 링크' : '') + '</small></div></td>' +
+          '<td data-l="그룹">' + esc(g ? g.name : '–') + '</td><td data-l="상태">' + offerBadge(o.status) + '</td>' +
+          '<td data-l="대기" class="r num">' + n(['대기', '보내는 중']) + '</td><td data-l="보냄" class="r num">' + n(['보냄', '답장']) + '</td><td data-l="답장" class="r num">' + n(['답장']) + '</td><td data-l="실패" class="r num">' + n(['실패']) + '</td>' +
+          '<td data-l="보낸 날">' + (o.confirmed_at ? fmt.date(o.confirmed_at) : '–') + '</td><td data-l="" class="r"><div class="acts">' +
+          (o.status === '초안' ? '<a class="btn sm pri" href="#/offers?new=' + esc(o.group_id || '') + '&edit=' + esc(o.id) + '">이어서 쓰기</a>' : '') +
+          (o.status === '보내는 중' ? '<button class="btn sm" type="button" data-act="pause">멈춤</button>' : '') +
+          (o.status === '멈춤' ? '<button class="btn sm" type="button" data-act="resume">다시 보내기</button><button class="btn sm" type="button" data-act="cancel">남은 대기 취소</button>' : '') +
+          (o.status === '초안' ? '<button class="btn sm bad" type="button" data-act="odel" aria-label="삭제">' + icon('trash') + '</button>' : '') +
+          '<button class="btn sm ghost" type="button" data-act="toggle">결과</button></div></td></tr>';
+        if (OF.open[o.id]) tr += '<tr class="open"><td colspan="9" class="expand">' + dmTable(mine) + '</td></tr>';
+        return tr;
+      }).join('') + '</tbody></table></div>';
+  }
+  function offerBadge(s) { return '<span class="badge ' + ({ 초안: '', '보내는 중': 'pri', 멈춤: 'warn', 끝: 'ok' }[s] || '') + '">' + esc(s) + '</span>'; }
+  function dmTable(list) {
+    if (!list.length) return '<p class="muted small" style="margin:0">아직 대기열에 들어간 DM 이 없어요</p>';
+    return '<table class="mini m-sellers-dm"><thead><tr><th>받는 사람</th><th>결과</th><th>보낸 때</th><th>내용 · 답장</th></tr></thead><tbody>' + list.map(function (x) {
+      return '<tr><td>' + igLink(x.ig) + '</td><td><span class="badge ' + (DM_CLS[x.status] || '') + '">' + esc(x.status) + '</span></td><td class="nowrap">' + (x.sent_at ? fmt.ago(x.sent_at) : '–') + '</td>' +
+        '<td class="small">' + (x.reply_text ? '<b>답장:</b> ' + esc(x.reply_text) + '<br>' : '') + (x.error ? '<span style="color:var(--bad)">' + esc(x.error) + '</span><br>' : '') + '<span class="muted">' + esc((x.text || '').slice(0, 120)) + '</span></td></tr>';
+    }).join('') + '</tbody></table>';
+  }
+  async function onOffersClick(e) {
+    var b = e.target.closest('[data-act]'); if (!b) return;
+    var act = b.dataset.act, tr = b.closest('tr'), id = tr && (tr.dataset.id || (tr.previousElementSibling && tr.previousElementSibling.dataset.id));
+    var o = id && OF.data ? OF.data.offers.find(function (x) { return x.id === id; }) : null;
+    if (act === 'toggle' && o) { OF.open[o.id] = !OF.open[o.id]; drawOffers(); return; }
+    if (act === 'sendsw') {
+      var on = b.getAttribute('aria-checked') !== 'true';
+      if (on && !(await O.confirm('실제로 DM 을 보낼까요?', '켜면 맥미니가 대기열의 DM 을 인스타로 실제로 보내요 (하루 최대 · 간격 지킴). 같은 사람에게 같은 제안은 한 번만 나가요.', '보내기 켜기'))) return;
+      return saveSettings({ send_on: on });
+    }
+    if (act === 'saveset') {
+      var v = {}; $$('[data-set]').forEach(function (i) { v[i.dataset.set] = Math.max(0, +i.value || 0); });
+      return saveSettings(v);
+    }
+    if (!o) return;
+    if (act === 'pause' || act === 'resume') return patchOffer(o, { status: act === 'pause' ? '멈춤' : '보내는 중' }, act === 'pause' ? '멈췄어요 — 남은 DM 이 나가지 않아요' : '다시 보내요');
+    if (act === 'cancel') {
+      if (!(await O.confirm('남은 대기를 취소할까요?', '아직 안 나간 DM 을 모두 취소해요. 취소한 사람에게는 이 제안이 다시 가지 않아요.', '취소하기'))) return;
+      if (demo()) return demoNote();
+      var r = await O.sb.from('cat_sm_dm').update({ status: '취소' }).eq('offer_id', o.id).eq('status', '대기');
+      if (!fail(r, '취소하지 못했어요')) await patchOffer(o, { status: '끝' }, '남은 대기를 취소했어요');
+      return;
+    }
+    if (act === 'odel') {
+      if (!(await O.confirm('초안을 지울까요?', o.title, '삭제'))) return;
+      return patchOffer(o, { deleted_at: new Date().toISOString() }, '지웠어요');
+    }
+  }
+  async function patchOffer(o, patch, msg) {
+    if (demo()) { Object.assign(o, patch); demoNote(); drawOffers(); return; }
+    var r = await O.sb.from('cat_sm_offers').update(patch).eq('id', o.id);
+    if (!fail(r, '저장하지 못했어요')) { O.toast(msg); drawOffers(); }
+  }
+  async function saveSettings(v) {
+    if (demo()) { Object.assign(DEMO.settings, v); demoNote(); drawOffers(); return; }
+    var r = await O.sb.from('cat_sm_settings').update(v).eq('id', 1);
+    if (!fail(r, '저장하지 못했어요')) { O.toast('발송 설정을 저장했어요'); drawOffers(); }
+  }
+
+  var TPL = '{이름}님 안녕하세요 🙂\n{브랜드} 공동구매 제안드리고 싶어 연락드렸어요.\n\n아래 링크에서 공구 가능한 상품과 조건을 보실 수 있어요.\n{링크}\n\n관심 있으시면 편하게 답장 주세요!';
+  async function renderNewOffer(el, gid, editId) {
+    var o = null;
+    if (editId) {
+      if (demo()) o = DEMO.offers.find(function (x) { return x.id === editId; });
+      else { var r = await O.sb.from('cat_sm_offers').select('*').eq('id', editId).maybeSingle(); o = r.data; }
+    }
+    o = o || { title: '', group_id: gid || '', brand: '브라이트비드', template: TPL, link_mode: 'each', link_url: '' };
+    el.innerHTML = '<div class="head"><div><a class="back" href="#/offers">' + icon('chev') + '협업 제안</a><h1>' + (o.id ? '제안 이어서 쓰기' : '새 제안') + '</h1><p>문구를 정하고 [미리보기]로 한 사람씩 확인한 뒤 [보내기]를 눌러야 대기열에 들어가요</p></div></div>' +
+      '<div class="card m-sellers-of"><form onsubmit="return false">' +
+      '<div class="row2"><div class="field"><label>제안 이름<span class="req">*</span></label><input class="input" name="title" maxlength="80" placeholder="예: 12월 콤부차 공구 제안" value="' + esc(o.title) + '"></div>' +
+      '<div class="field"><label>보낼 그룹<span class="req">*</span></label><select class="input" name="group_id"><option value="">그룹 고르기</option>' + S.groups.map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === o.group_id ? ' selected' : '') + '>' + esc(g.name) + ' (' + g.n + '명)</option>'; }).join('') + '</select></div></div>' +
+      '<div class="row2"><div class="field"><label>브랜드 ({브랜드} 자리)</label><input class="input" name="brand" maxlength="40" value="' + esc(o.brand || '') + '"></div>' +
+      '<div class="field"><label>링크 ({링크} 자리)</label><select class="input" name="link_mode">' + opts([['each', '사람마다 전용 카탈로그 링크 (방문 · 제안서 추적)'], ['fixed', '모두 같은 링크'], ['none', '링크 없음']], o.link_mode) + '</select></div></div>' +
+      '<div class="field" data-fixed' + (o.link_mode === 'fixed' ? '' : ' hidden') + '><label>링크 주소</label><input class="input" name="link_url" maxlength="300" placeholder="https://" value="' + esc(o.link_url || '') + '"></div>' +
+      '<div class="field"><label>문구 틀<span class="cnt" data-cnt>0/1500</span></label><div class="chips m-sellers-ins">' + ['{이름}', '{아이디}', '{브랜드}', '{링크}'].map(function (t) { return '<button type="button" class="chip" data-ins="' + t + '">' + t + '</button>'; }).join('') + '</div>' +
+      '<textarea class="input m-sellers-tpl" name="template" maxlength="1500">' + esc(o.template) + '</textarea></div>' +
+      '<div class="notice">같은 사람에게 같은 제안 · 같은 문구 틀은 한 번만 가요. 보류 · 거래종료 셀러, 쉬는 기간 안에 다른 제안을 받은 사람, 이미 답장한 사람은 저절로 빠져요.</div>' +
+      '<div class="gate-err" data-err hidden></div>' +
+      '<div class="m-sellers-ofacts"><button class="btn" type="button" data-act="draft">초안 저장</button><button class="btn pri" type="button" data-act="preview">' + icon('eye') + '미리보기</button></div></form></div>';
+    var f = $('form', el), cnt = $('[data-cnt]', el), ta = f.elements.template;
+    var upd = function () { cnt.textContent = ta.value.length + '/1500'; }; upd(); ta.oninput = upd;
+    f.elements.link_mode.onchange = function () { $('[data-fixed]', el).hidden = this.value !== 'fixed'; };
+    el.onclick = async function (e) {
+      var ins = e.target.closest('[data-ins]');
+      if (ins) { var s = ta.selectionStart || ta.value.length; ta.value = ta.value.slice(0, s) + ins.dataset.ins + ta.value.slice(ta.selectionEnd || s); ta.focus(); upd(); return; }
+      var b = e.target.closest('[data-act]'); if (!b) return;
+      var saved = await saveOffer(o, f, $('[data-err]', el)); if (!saved) return;
+      o = saved;
+      if (b.dataset.act === 'draft') { O.toast('초안을 저장했어요'); O.go('offers'); return; }
+      previewOffer(o);
+    };
+  }
+  async function saveOffer(o, f, err) {
+    var g = function (n) { return f.elements[n].value.trim(); };
+    err.hidden = true;
+    var row = { title: g('title'), group_id: g('group_id') || null, brand: g('brand') || null, template: f.elements.template.value.trim(), link_mode: g('link_mode'), link_url: g('link_url') || null };
+    var bad = !row.title ? '제안 이름을 적어 주세요' : !row.group_id ? '보낼 그룹을 골라 주세요' : !row.template ? '문구를 적어 주세요'
+      : row.link_mode === 'fixed' && !/^https?:\/\//.test(row.link_url || '') ? '링크 주소를 https:// 로 적어 주세요'
+        : row.link_mode !== 'none' && row.template.indexOf('{링크}') < 0 ? '문구에 {링크} 자리를 넣어 주세요 (링크 없음으로 바꾸거나)' : '';
+    if (bad) { err.hidden = false; err.textContent = bad; return null; }
+    if (demo()) { if (o.id) Object.assign(o, row); else { o = Object.assign({ id: 'demo-o' + Date.now(), status: '초안', created_at: new Date().toISOString() }, row); DEMO.offers.unshift(o); } return o; }
+    var r = o.id ? await O.sb.from('cat_sm_offers').update(row).eq('id', o.id).select().single() : await O.sb.from('cat_sm_offers').insert(row).select().single();
+    if (r.error) { err.hidden = false; err.textContent = '저장하지 못했어요: ' + r.error.message; return null; }
+    return r.data;
+  }
+  async function previewOffer(o) {
+    var rows;
+    if (demo()) {
+      rows = (DEMO.members[o.group_id] || []).map(function (id) {
+        var m = DEMO.rows.find(function (x) { return x.id === id; });
+        var sent = DEMO.dms.some(function (d) { return d.seller_id === id; });
+        return { seller_id: id, ig: m.ig, name: m.name, followers: m.followers, text: fillDemo(o, m), skip: sent ? '7일 안에 다른 제안을 받음' : null };
+      });
+    } else {
+      var r = await O.sb.rpc('cat_sm_offer_preview', { p_offer: o.id });
+      if (fail(r, '미리보기를 만들지 못했어요')) return;
+      rows = r.data || [];
+    }
+    var go = rows.filter(function (x) { return !x.skip; }), skip = rows.filter(function (x) { return x.skip; });
+    var body = document.createElement('div');
+    body.innerHTML = '<p style="margin:0 0 10px"><b>' + go.length + '명</b>에게 보내요' + (skip.length ? ' · <span class="muted">' + skip.length + '명은 빠져요</span>' : '') + '</p>' +
+      (go.length ? '<div class="m-sellers-pv">' + go.slice(0, 200).map(function (x) {
+        return '<div class="m-sellers-pvi"><div class="m-sellers-pvh">' + igLink(x.ig) + ' <span class="muted small">' + esc(x.name || '') + ' · ' + short(x.followers) + '</span></div><div class="m-sellers-bubble">' + esc(x.text) + '</div></div>';
+      }).join('') + (go.length > 200 ? '<p class="muted small">… 그 밖 ' + (go.length - 200) + '명</p>' : '') + '</div>' : '<div class="empty">보낼 사람이 없어요</div>') +
+      (skip.length ? '<details class="m-sellers-skip"><summary>빠지는 사람 ' + skip.length + '명</summary>' + skip.map(function (x) { return '<div>' + igLink(x.ig) + ' <span class="muted small">— ' + esc(x.skip) + '</span></div>'; }).join('') + '</details>' : '') +
+      '<p class="muted small" style="margin:12px 0 0">[보내기]를 누르면 대기열에 들어가고, 보내기 스위치가 켜져 있을 때 맥미니가 하루 최대 · 간격을 지켜 하나씩 보내요.' + (S.settings && !S.settings.send_on ? ' <b>지금은 스위치가 꺼져 있어 쌓아 두기만 해요.</b>' : '') + '</p>';
+    O.modal({
+      title: '미리보기 — ' + o.title, wide: true, body: body,
+      actions: [{ label: '고치기' }, {
+        label: go.length + '명에게 보내기', primary: true, onClick: async function (cl) {
+          if (!go.length) { O.toast('보낼 사람이 없어요', true); return; }
+          if (!(await O.confirm(go.length + '명에게 보낼까요?', '대기열에 넣은 뒤에는 같은 사람에게 이 제안을 다시 보낼 수 없어요. 남은 대기는 [멈춤] · [남은 대기 취소]로 막을 수 있어요.', '보내기'))) return;
+          if (demo()) { demoNote(); cl(); O.go('offers'); return; }
+          var r = await O.sb.rpc('cat_sm_offer_send', { p_offer: o.id, p_by: '관리자' });
+          if (fail(r, '대기열에 넣지 못했어요')) return;
+          O.toast(r.data.queued + '명 대기열에 넣었어요' + (r.data.skipped ? ' · ' + r.data.skipped + '명 건너뜀' : ''));
+          cl(); O.go('offers');
+        }
+      }]
+    });
+  }
+  function fillDemo(o, m) {
+    return o.template.split('{이름}').join(m.name || m.ig).split('{아이디}').join('@' + m.ig).split('{브랜드}').join(o.brand || '')
+      .split('{링크}').join(o.link_mode === 'each' ? '(보낼 때 이 분 전용 카탈로그 링크)' : o.link_mode === 'fixed' ? o.link_url : '');
+  }
+
+  O.register({ id: 'offers', group: 'seller', order: 30, title: '협업 제안', icon: 'send', routes: ['offers'], render: renderOffers });
+})();
