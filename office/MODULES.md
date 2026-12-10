@@ -4,9 +4,10 @@
 다른 기능은 **각자 `office/mod-<이름>.js` (+ `office/mod-<이름>.css`)** 만 만들고 틀 파일은 고치지 않는다.
 
 ## 불러오기
-- office.js 가 로그인 뒤 `['sellers', 'settle', 'contract']` 를 돌며 `mod-<이름>.css` · `mod-<이름>.js` 를 불러온다.
+- office.js 가 로그인 뒤 `['sellers', 'settle']` 를 돌며 `mod-<이름>.css` · `mod-<이름>.js` 를 불러온다.
   파일이 아직 없으면 조용히 건너뛴다(콘솔 오류 없음 — 먼저 HEAD 로 있는지 본다).
 - 새 모듈 이름을 늘리려면 office.js 의 `MODULES` 한 줄만 고친다.
+- 전자계약: 꺼 둠 (12-10 사장님 "계약은 굳이 안 넣어도 될 듯"). `mod-contract.*` · `sign/` · `supabase/office-contract.sql` 은 그대로 있고, `MODULES` 목록에 `'contract'` 를 다시 넣으면 켜짐.
 
 ## 등록
 ```js

@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var MODULES = ['sellers', 'settle', 'contract'];         // mod-<이름>.js · .css 를 불러옴 (없으면 건너뜀)
+  var MODULES = ['sellers', 'settle'];                     // mod-<이름>.js · .css 를 불러옴 (없으면 건너뜀). 전자계약 'contract' 는 꺼 둠 (12-10 사장님)
   var SITE = 'https://brightbeed.kr';
   var GROUPS = [['catalog', '카탈로그'], ['seller', '셀러'], ['gonggu', '공동구매'], ['contract', '계약']];
 
