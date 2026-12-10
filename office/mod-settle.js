@@ -1238,7 +1238,7 @@
     el.appendChild(h('<div class="head"><div><h1>통계 ' + demoTag() + '</h1><p>매출과 주문 흐름을 한눈에 보고, 공동구매별 · 셀러별 성과를 비교해 봐요.</p></div>' +
       '<div class="acts"><span class="muted small m-gb-upd">마지막 업데이트 ' + (D.at ? pad(D.at.getHours()) + ':' + pad(D.at.getMinutes()) : '-') + '</span><button class="btn" data-a="re">' + ico('refresh') + '새로 불러오기</button></div></div>'));
     el.querySelector('[data-a="re"]').onclick = function () { loading(el); load(true).then(function () { drawStats(el); }); };
-    var ourSales = h('<div class="m-gb-our"></div>'); el.appendChild(ourSales); if (O.statsTop) O.statsTop(ourSales);   // 우리 매출 (벤더팀 모듈이 채움)
+    var ourSales = h('<div class="m-gb-our"></div>'); el.appendChild(ourSales);   // 우리 매출 · 셀러 누적 순위 (벤더팀 모듈이 채움)
     var tb = h('<div class="toolbar"></div>');
     tb.appendChild(chips([['all', '전체'], ['active', '진행 중'], ['scheduled', '대기'], ['ended', '종료']], AS.st, function (v) { AS.st = v; drawStats(el); }));
     tb.appendChild(h('<span class="m-gb-grow"></span>'));
@@ -1273,6 +1273,8 @@
 
     // 공동구매별 상세 리포트
     el.appendChild(campaignReport(el));
+    var ourHist = h('<div class="m-gb-our m-gb-hist"></div>'); el.appendChild(ourHist);   // 공구 진행 내역(월별) — 12-10 벤더팀 '공구 진행 · 셀러 순위'를 통계로 합침
+    if (O.statsTop) O.statsTop(ourSales, ourHist);
   }
   function bucketize(rows, unit, from, to) {
     var out = [], map = {};
