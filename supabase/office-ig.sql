@@ -1,0 +1,4 @@
+-- 12-10 인스타 첫 화면 미리보기 · 인스타 없는 셀러 검색 추가 — 새 Supabase(cekwwzyhmlolovyxfmpf)에 이미 적용됨 (migration cat_sm_ig_profile)
+-- 칸: cat_sellers_master.ig_pic · ig_full_name · ig_following · ig_posts · ig_private · ig_verified · ig_ext · ig_category · ig_grid · ig_at · ig_miss
+-- 표: cat_sm_ig_want (마우스 올린 사람) · 함수: cat_sm_ig_want(관리자) · cat_sm_ig_todo / cat_sm_ig_save (맥미니 gonggu-igfill, 열쇠)
+-- 사진: 맥미니 저장소 db.beaduniverse.kr 공개 칸 ig-prof/{아이디}/

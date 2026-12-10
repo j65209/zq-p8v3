@@ -21,7 +21,9 @@
   var FIELDS = ['리빙', '인테리어', '육아', '음식', '건기식', '다이어트·운동', '뷰티', '패션', '주얼리·잡화', '반려동물', '여행', '캠핑', '교육', '가전·테크', '공구', '일상'];
   var SITE = 'https://brightbeed.kr';
   var PAGE = 50;
-  var COLS = 'id,key,ig,name,contact_name,phone,email,platform,youtube,youtube_subs,followers,er,gender,bio,category,category_auto,cat,tier,status,manager,memo,tags,sources,deals,last_deal,last_contact_at,link_id,created_at,updated_at,deleted_at,src_meta,fields,traits,analyzed_at';
+  // 12-10 인스타 첫 화면 미리보기 칸 (맥미니 gonggu-igfill 이 채움)
+  var IG_COLS = ',ig_pic,ig_full_name,ig_following,ig_posts,ig_private,ig_verified,ig_ext,ig_grid,ig_at,ig_miss';
+  var COLS = 'id,key,ig,name,contact_name,phone,email,platform,youtube,youtube_subs,followers,er,gender,bio,category,category_auto,cat,tier,status,manager,memo,tags,sources,deals,last_deal,last_contact_at,link_id,created_at,updated_at,deleted_at,src_meta,fields,traits,analyzed_at' + IG_COLS;
 
   /* ---------- 표 준비 · 예시 데이터 ---------- */
   var S = { missing: null, settings: null, groups: [], counts: {} };
@@ -81,6 +83,169 @@
     n = Number(n); if (n >= 10000) return (Math.round(n / 1000) / 10).toLocaleString('ko-KR') + '만'; return n.toLocaleString('ko-KR');
   }
   function igLink(ig) { return ig ? '<a href="https://www.instagram.com/' + encodeURIComponent(ig) + '/" target="_blank" rel="noopener">@' + esc(ig) + '</a>' : '<span class="muted">인스타 없음</span>'; }
+  function igCell(m) {
+    var sm = m.src_meta || {};
+    if (!m.ig) return '<span class="muted">' + (m.ig_miss ? '인스타 검색으로 못 찾음' : m.tier === 'seller' ? '인스타 찾는 중' : '인스타 없음') + '</span>';
+    return igLink(m.ig) + (sm.ig_found === 'search' ? ' <span class="badge" title="' + esc(sm.ig_found_note || '') + '">검색으로 찾음</span>' : '');
+  }
+
+  /* ---------- 12-10 인스타 첫 화면 미리보기 (사진 · 이름 · 소개 · 숫자 · 최근 글 12개 — 인스타 프로필과 같은 모양) ---------- */
+  var IGC = {};
+  var IGP = { el: null, id: null, t: null, hide: null, poll: null };
+  function igNum(n) {
+    if (n == null) return '–';
+    n = Number(n);
+    if (n >= 1e8) return (Math.round(n / 1e7) / 10).toString().replace(/\.0$/, '') + '억';
+    if (n >= 1e4) return (Math.round(n / 1e3) / 10).toString().replace(/\.0$/, '') + '만';
+    return n.toLocaleString('ko-KR');
+  }
+  function igpHtml(m) {
+    var u = m.ig || '', sm = m.src_meta || {};
+    var head = '<div class="igp-top"><div class="igp-pic">' + (m.ig_pic ? '<img src="' + esc(m.ig_pic) + '" alt="" referrerpolicy="no-referrer">' : '<span>' + esc(((m.name || u || '?')[0] || '?').toUpperCase()) + '</span>') + '</div>' +
+      '<div class="igp-meta"><div class="igp-user">' + esc(u || m.name || '') + (m.ig_verified ? '<span class="igp-ver" title="인증됨">✓</span>' : '') + bmBtn(m.id) + '</div>' +
+      '<div class="igp-cnt"><span>게시물 <b>' + igNum(m.ig_posts) + '</b></span><span>팔로워 <b>' + igNum(m.followers) + '</b></span><span>팔로우 <b>' + igNum(m.ig_following) + '</b></span></div></div></div>';
+    if (!u) return '<div class="igp">' + head + '<div class="igp-wait">' + (m.ig_miss ? '인스타 검색으로 못 찾았어요' : '인스타에서 \'' + esc(m.name || '') + '\' 찾는 중이에요 · 1분쯤 걸려요') + '</div></div>';
+    if (!m.ig_at) return '<div class="igp">' + head + '<div class="igp-wait">인스타에서 불러오는 중이에요 · 1분쯤 걸려요</div></div>';
+    var ext = m.ig_ext || '', extTxt = ext.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+    var bio = String(m.bio || '').split('\n').filter(function (l) { return !(extTxt && l.trim() && extTxt.indexOf(l.trim().replace(/\/$/, '')) === 0); }).join('\n');
+    var body = '<div class="igp-body">' + (m.ig_full_name ? '<div class="igp-name">' + esc(m.ig_full_name) + '</div>' : '') +
+      (bio ? '<div class="igp-bio">' + esc(bio) + '</div>' : '') +
+      (ext ? '<a class="igp-link" href="' + esc(ext) + '" target="_blank" rel="noopener">' + esc(extTxt) + '</a>' : '') + '</div>';
+    var grid;
+    if (m.ig_private) grid = '<div class="igp-wait">비공개 계정입니다</div>';
+    else if (!(m.ig_grid || []).length) grid = '<div class="igp-wait">게시물 없음</div>';
+    else grid = '<div class="igp-grid">' + m.ig_grid.map(function (g) {
+      return '<a href="https://www.instagram.com/' + (g.t === 'v' ? 'reel' : 'p') + '/' + esc(g.code) + '/" target="_blank" rel="noopener">' + (g.img ? '<img src="' + esc(g.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
+        (g.t === 'v' ? '<i class="igp-ic">▶</i>' : g.t === 'c' ? '<i class="igp-ic">❐</i>' : '') + '</a>';
+    }).join('') + '</div>';
+    var foot = '<div class="igp-foot"><span>' + (sm.ig_found === 'search' ? '<span class="badge" title="' + esc(sm.ig_found_note || '') + '">검색으로 찾음</span> ' : '') + esc(fmt.ago ? fmt.ago(m.ig_at) : '') + ' 읽음</span>' +
+      '<a href="https://www.instagram.com/' + encodeURIComponent(u) + '/" target="_blank" rel="noopener">인스타그램에서 보기</a></div>';
+    return '<div class="igp">' + head + body + grid + foot + '</div>';
+  }
+  function igpPlace(anchor) {
+    var el = IGP.el, r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    var left = r.right + 12; if (left + w > window.innerWidth - 8) left = Math.max(8, r.left - w - 12);
+    var top = r.top - 20; if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
+    el.style.left = left + 'px'; el.style.top = top + 'px';
+  }
+  function igpHide() { if (IGP.el) IGP.el.remove(); IGP.el = null; IGP.id = null; clearInterval(IGP.poll); }
+  async function igpRefresh(id) {
+    var r = await O.sb.from('cat_sellers_master').select(COLS).eq('id', id).maybeSingle();
+    if (r && r.data) {
+      IGC[id] = r.data;
+      IF.rows = IF.rows.map(function (x) { return x.id === id ? r.data : x; });
+      if (r.data.ig_at || r.data.ig_miss) {
+        clearInterval(IGP.poll);
+        $$('[data-card="' + id + '"] .m-sellers-av').forEach(function (a) { a.outerHTML = avatar(r.data); });
+      }
+      if (IGP.id === id && IGP.el) { IGP.el.innerHTML = igpHtml(r.data); }
+    }
+  }
+  function igpShow(anchor, id) {
+    var m = IGC[id]; if (!m) return;
+    if (IGP.id !== id) igpHide();
+    if (!IGP.el) {
+      IGP.el = document.createElement('div'); IGP.el.className = 'm-sellers-igpop';
+      IGP.el.addEventListener('mouseenter', function () { clearTimeout(IGP.hide); });
+      IGP.el.addEventListener('mouseleave', function () { IGP.hide = setTimeout(igpHide, 200); });
+      document.body.appendChild(IGP.el);
+    }
+    IGP.id = id; IGP.el.innerHTML = igpHtml(m); igpPlace(anchor);
+    var stale = !m.ig_at || (Date.now() - new Date(m.ig_at).getTime() > 30 * 864e5);
+    if (!demo() && !m.ig_miss && stale) {
+      O.sb.rpc('cat_sm_ig_want', { p_id: id }).then(function () {}, function () {});
+      clearInterval(IGP.poll); var n = 0;
+      IGP.poll = setInterval(function () { if (++n > 30 || IGP.id !== id) return clearInterval(IGP.poll); igpRefresh(id); }, 8000);
+    }
+  }
+  document.addEventListener('mouseover', function (e) {
+    var a = e.target.closest && e.target.closest('[data-igp]');
+    if (!a) return;
+    clearTimeout(IGP.hide); clearTimeout(IGP.t);
+    var id = a.getAttribute('data-igp');
+    IGP.t = setTimeout(function () { if (a.isConnected) igpShow(a, id); }, 220);
+  });
+  document.addEventListener('mouseout', function (e) {
+    var a = e.target.closest && e.target.closest('[data-igp]');
+    if (!a || (e.relatedTarget && a.contains(e.relatedTarget))) return;
+    clearTimeout(IGP.t); IGP.hide = setTimeout(igpHide, 250);
+  });
+  window.addEventListener('hashchange', igpHide);
+
+  /* ---------- 12-10 사장님 "인스타 프로필 옆에 바로바로 그룹핑 — 북마크 · 저장 마크" ---------- */
+  var MEM = {};   // 사람 id → { 그룹 id: true }
+  var BM_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 22 12 14.5 4 22V3.5A1.5 1.5 0 0 1 5.5 2h13A1.5 1.5 0 0 1 20 3.5Z" fill="var(--bmf,none)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  function bmOn(id) { var g = MEM[id]; return !!g && Object.keys(g).length > 0; }
+  function bmBtn(id) { return '<button type="button" class="m-sellers-bm' + (bmOn(id) ? ' on' : '') + '" data-bm="' + esc(id) + '" title="그룹에 저장" aria-label="그룹에 저장">' + BM_SVG + '</button>'; }
+  function bmPaint(id) { $$('[data-bm="' + id + '"]').forEach(function (b) { b.classList.toggle('on', bmOn(id)); var n = MEM[id] ? Object.keys(MEM[id]).length : 0; b.title = n ? n + '개 그룹에 저장됨' : '그룹에 저장'; }); }
+  async function bmLoad(rows) {
+    if (demo()) { Object.keys(DEMO.members).forEach(function (g) { DEMO.members[g].forEach(function (id) { (MEM[id] = MEM[id] || {})[g] = true; }); }); rows.forEach(function (m) { bmPaint(m.id); }); return; }
+    var ids = rows.map(function (m) { return m.id; }).filter(function (id) { return !MEM[id]; });
+    for (var i = 0; i < ids.length; i += 150) {
+      var part = ids.slice(i, i + 150);
+      var r = await O.sb.from('cat_sm_group_members').select('seller_id,group_id').in('seller_id', part);
+      if (r.error) return;
+      part.forEach(function (id) { MEM[id] = MEM[id] || {}; });
+      (r.data || []).forEach(function (x) { (MEM[x.seller_id] = MEM[x.seller_id] || {})[x.group_id] = true; });
+      part.forEach(bmPaint);
+    }
+  }
+  var BMP = null;
+  function bmClose() { if (BMP) BMP.remove(); BMP = null; }
+  async function bmOpen(btn, id) {
+    bmClose();
+    BMP = document.createElement('div'); BMP.className = 'm-sellers-bmpop'; BMP.innerHTML = '<div class="m-sellers-bmh">그룹에 저장</div><div class="muted small" style="padding:8px 12px">불러오는 중…</div>';
+    document.body.appendChild(BMP); bmPlace(btn);
+    await loadGroups(); if (!MEM[id]) await bmLoad([{ id: id }]);
+    if (!BMP) return;
+    var mine = MEM[id] || {};
+    BMP.innerHTML = '<div class="m-sellers-bmh">그룹에 저장</div><div class="m-sellers-bml">' + (S.groups.length ? S.groups.map(function (g) {
+      return '<label><input type="checkbox" data-bmg="' + esc(g.id) + '"' + (mine[g.id] ? ' checked' : '') + '><span>' + esc(g.name) + '</span><small>' + g.n + '/' + g.max_members + '</small></label>';
+    }).join('') : '<div class="muted small" style="padding:6px 12px">아직 그룹이 없어요</div>') + '</div>' +
+      '<form class="m-sellers-bmn"><input class="input" name="g" placeholder="새 그룹 이름" maxlength="40"><button class="btn sm pri" type="submit">만들고 저장</button></form>';
+    bmPlace(btn);
+    BMP.onchange = async function (e) {
+      var c = e.target.closest('[data-bmg]'); if (!c) return;
+      var gid = c.dataset.bmg, g = S.groups.find(function (x) { return x.id === gid; });
+      c.disabled = true;
+      if (c.checked) {
+        if (demo()) { (DEMO.members[gid] = DEMO.members[gid] || []).push(id); }
+        else { var r = await O.sb.rpc('cat_sm_group_add', { p_group: gid, p_ids: [id] }); if (fail(r, '저장하지 못했어요')) { c.checked = false; c.disabled = false; return; } if (r.data && r.data.full) { O.toast(g.name + ' 인원이 다 찼어요'); c.checked = false; c.disabled = false; return; } }
+        (MEM[id] = MEM[id] || {})[gid] = true; g.n++; O.toast(g.name + '에 저장했어요');
+      } else {
+        if (demo()) { DEMO.members[gid] = (DEMO.members[gid] || []).filter(function (x) { return x !== id; }); }
+        else { var d = await O.sb.from('cat_sm_group_members').delete().eq('group_id', gid).eq('seller_id', id); if (fail(d, '빼지 못했어요')) { c.checked = true; c.disabled = false; return; } }
+        if (MEM[id]) delete MEM[id][gid]; g.n = Math.max(0, g.n - 1); O.toast(g.name + '에서 뺐어요');
+      }
+      c.disabled = false; var sm = c.parentNode.querySelector('small'); if (sm) sm.textContent = g.n + '/' + g.max_members;
+      bmPaint(id);
+    };
+    BMP.onsubmit = async function (e) {
+      e.preventDefault();
+      var name = BMP.querySelector('[name="g"]').value.trim(); if (!name) return;
+      var wrap = document.createElement('div'); wrap.innerHTML = '<input name="gname"><input name="gmax" value="100"><div data-err hidden></div>';
+      wrap.querySelector('[name="gname"]').value = name;
+      var g = await createGroup(wrap);
+      if (!g) { O.toast(wrap.querySelector('[data-err]').textContent || '그룹을 만들지 못했어요'); return; }
+      g.n = 0; S.groups.unshift(g);
+      if (!demo()) { var r = await O.sb.rpc('cat_sm_group_add', { p_group: g.id, p_ids: [id] }); if (fail(r, '저장하지 못했어요')) return; } else { DEMO.members[g.id] = [id]; }
+      g.n = 1; (MEM[id] = MEM[id] || {})[g.id] = true; bmPaint(id); O.toast(g.name + ' 그룹을 만들고 저장했어요');
+      bmOpen(btn, id);
+    };
+  }
+  function bmPlace(btn) {
+    if (!BMP) return;
+    var r = btn.getBoundingClientRect(), w = BMP.offsetWidth, h = BMP.offsetHeight;
+    var left = Math.min(r.left, window.innerWidth - w - 8), top = r.bottom + 6; if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+    BMP.style.left = Math.max(8, left) + 'px'; BMP.style.top = top + 'px';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-bm]');
+    if (b) { e.preventDefault(); e.stopPropagation(); var id = b.getAttribute('data-bm'); if (BMP && BMP.dataset.for === id) return bmClose(); bmOpen(b, id).then(function () { if (BMP) BMP.dataset.for = id; }); return; }
+    if (BMP && !BMP.contains(e.target)) bmClose();
+  }, true);
+  window.addEventListener('hashchange', bmClose);
+
   function srcBadges(a) { return (a || []).map(function (s) { return '<span class="badge">' + esc(s) + '</span>'; }).join(' '); }
   function fieldBadges(m, empty) {
     var a = m.fields || [];
@@ -155,6 +320,7 @@
     var r = await applyFilter(O.sb.from('cat_sellers_master').select(COLS, { count: 'exact' }), f).range(page * size, page * size + size - 1);
     if (noNewCols(r)) { COLS = COLS.replace(NEW_COLS, ''); if (f.field) { f.field = ''; } return fetchPage(f, page, size); }
     if (fail(r, '명단을 불러오지 못했어요')) return { rows: [], total: 0 };
+    (r.data || []).forEach(function (m) { IGC[m.id] = m; });
     return { rows: r.data || [], total: r.count || 0 };
   }
   async function fetchAll(f, onProgress) {
@@ -467,8 +633,11 @@
       (left > 0 ? '<button class="btn sm pri" type="button" data-act="ifmore">' + num(Math.min(left, IF_SIZE)) + '명 더 보기</button>' : '<span class="muted small">끝까지 다 봤어요</span>') + '</div>';
   }
   function avatar(m) {
+    IGC[m.id] = m;
     var f = (m.fields || [])[0], k = f ? ((FIELDS.indexOf(f) % 8) + 8) % 8 : 7;
-    return '<div class="m-sellers-av" style="background:' + AV_BG[k] + '">' + esc(((m.name || m.ig || '?').trim()[0] || '?').toUpperCase()) + '</div>';
+    var letter = esc(((m.name || m.ig || '?').trim()[0] || '?').toUpperCase());
+    if (m.ig_pic) return '<div class="m-sellers-av has-pic" data-igp="' + esc(m.id) + '" style="background:' + AV_BG[k] + '"><img src="' + esc(m.ig_pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' + '<span>' + letter + '</span></div>';
+    return '<div class="m-sellers-av" data-igp="' + esc(m.id) + '" style="background:' + AV_BG[k] + '">' + letter + '</div>';
   }
   function meta(m) { return m.src_meta || {}; }
   function stat(v, l) { return '<span><b class="num">' + v + '</b><small>' + l + '</small></span>'; }
@@ -483,22 +652,24 @@
         var mm = meta(m);
         return '<div class="m-sellers-irow' + (IF.sel[m.id] ? ' on' : '') + '" data-card="' + esc(m.id) + '">' +
           '<input type="checkbox" data-ck="' + esc(m.id) + '"' + (IF.sel[m.id] ? ' checked' : '') + ' aria-label="고르기">' + avatar(m) +
-          '<div class="m-sellers-iinfo"><div class="m-sellers-iname"><b>' + esc(m.name || m.ig || '') + '</b>' + (m.tier === 'seller' ? '<span class="badge ok">우리 셀러</span>' : '') + igLink(m.ig) + '</div>' +
+          '<div class="m-sellers-iinfo"><div class="m-sellers-iname"><b data-igp="' + esc(m.id) + '">' + esc(m.name || m.ig || '') + '</b>' + bmBtn(m.id) + (m.tier === 'seller' ? '<span class="badge ok">우리 셀러</span>' : '') + igCell(m) + '</div>' +
           '<div class="m-sellers-itags">' + fieldBadges(m, true) + '</div>' +
           '<p class="m-sellers-itr">' + (m.traits ? esc(m.traits) : m.bio ? '<span class="muted">' + esc(m.bio.slice(0, 60)) + '</span>' : '<span class="muted">소개 글 없음</span>') + '</p></div>' +
           '<div class="m-sellers-istats">' + stat(short(m.followers), '팔로워') + stat(mm.avg_like != null ? short(mm.avg_like) : '–', '평균 좋아요') + stat(fmt.pct(m.er), '참여율') + stat(mm.ad_pct != null ? mm.ad_pct + '%' : '–', '광고 비율') + stat(gonggu(m), '공구') + '</div>' +
           '<div class="m-sellers-iact"><button class="btn sm" type="button" data-act="ifone" data-id="' + esc(m.id) + '">' + icon('users') + '담기</button>' +
           (m.last_contact_at ? '<small class="muted">연락 ' + esc(fmt.ago(m.last_contact_at)) + '</small>' : '') + '</div></div>';
       }).join('') + moreBar() + '</div>';
+      bmLoad(IF.rows);
       return;
     }
     box.innerHTML = '<div class="card m-sellers-cardwrap">' + head + '<div class="m-sellers-cards">' + IF.rows.map(function (m) {
       return '<label class="m-sellers-card' + (IF.sel[m.id] ? ' on' : '') + '" data-card="' + esc(m.id) + '"><input type="checkbox" data-ck="' + esc(m.id) + '"' + (IF.sel[m.id] ? ' checked' : '') + '>' +
-        avatar(m) + '<div class="m-sellers-cn"><b>' + esc(m.name || m.ig || '') + '</b><small>' + igLink(m.ig) + '</small></div>' +
+        avatar(m) + '<div class="m-sellers-cn"><b data-igp="' + esc(m.id) + '">' + esc(m.name || m.ig || '') + bmBtn(m.id) + '</b><small>' + igCell(m) + '</small></div>' +
         '<div class="m-sellers-cs"><span><b class="num">' + short(m.followers) + '</b>팔로워</span><span><b class="num">' + fmt.pct(m.er) + '</b>참여율</span><span><b class="num">' + gonggu(m) + '</b>공구</span></div>' +
         '<div class="m-sellers-ct">' + fieldBadges(m, true) + (m.tier === 'seller' ? '<span class="badge ok">우리 셀러</span>' : '') + '</div>' +
         (m.traits ? '<p class="m-sellers-bio m-sellers-trait">' + esc(m.traits) + '</p>' : m.bio ? '<p class="m-sellers-bio">' + esc(m.bio.slice(0, 80)) + '</p>' : '') + '</label>';
     }).join('') + '</div>' + moreBar() + '</div>';
+    bmLoad(IF.rows);
   }
   function drawSelBar() {
     var bar = $('#ifSel'); if (!bar) return;
@@ -733,48 +904,154 @@
     if (!fail(r, '저장하지 못했어요')) { O.toast('발송 설정을 저장했어요'); drawOffers(); }
   }
 
-  var TPL = '{이름}님 안녕하세요 🙂\n{브랜드} 공동구매 제안드리고 싶어 연락드렸어요.\n\n아래 링크에서 공구 가능한 상품과 조건을 보실 수 있어요.\n{링크}\n\n관심 있으시면 편하게 답장 주세요!';
+  var TPL = '{이름}님 안녕하세요 🙂\n{브랜드} 공동구매 제안드리고 싶어 연락드렸어요.\n\n관심 있으시면 편하게 답장 주세요!';
+  var DIRECT = '제안 직접 선택';   // 직접 고른 사람은 이 메모를 단 그룹으로 저장 (그룹 화면에서도 보임 · 다음 제안에 다시 씀)
+  var RCP_COLS = 'id,ig,name,followers,tier,fields,category';
+  // 받는 사람 한 줄 (12-10 사장님 "인플루언서 프로필 이렇게 깔끔하게" — 동그란 사진 · 이름 · @아이디 · 팔로워 · 분야 · 프로필 >)
+  function rcpRow(m, removable) {
+    var nm = m.name || m.ig || '', f = (m.fields && m.fields.length ? m.fields : (m.category ? [m.category] : [])).slice(0, 3).join('·');
+    var av = m.avatar_url ? '<img src="' + esc(m.avatar_url) + '" alt="" loading="lazy">' : '<span>' + esc(nm.slice(0, 1)) + '</span>';
+    return '<div class="m-sellers-rc" data-sid="' + esc(m.id) + '"><div class="m-sellers-rcav">' + av + '</div><div class="m-sellers-rcb"><b>' + esc(nm) + (m.tier === 'seller' ? ' <em>우리 셀러</em>' : '') + '</b>' +
+      '<small>' + (m.ig ? '@' + esc(m.ig) : '인스타 없음') + '</small><small>' + (m.followers ? '팔로워 ' + short(m.followers) : '팔로워 –') + (f ? ' · ' + esc(f) : '') + '</small></div>' +
+      (m.ig ? '<a class="m-sellers-rcgo" href="https://www.instagram.com/' + encodeURIComponent(m.ig) + '/" target="_blank" rel="noopener">프로필 ' + icon('chev') + '</a>' : '') +
+      (removable ? '<button class="m-sellers-rcx" type="button" data-rm="' + esc(m.id) + '" aria-label="빼기">×</button>' : '') + '</div>';
+  }
+  function senderLine(st) {
+    var ok = st.beat_at && Date.now() - new Date(st.beat_at) < 40 * 60e3 && st.sender_ig && /로그인 @/.test(st.beat_msg || '');
+    return ok ? '<span class="badge ok">연결 정상</span> <b>@' + esc(st.sender_ig) + '</b> <span class="muted">· ' + fmt.ago(st.beat_at) + ' 확인' + (st.send_on ? '' : ' · 보내기 스위치 꺼짐 (협업 제안 첫 화면에서 켜요)') + '</span>'
+      : '<span class="badge warn">확인 필요</span> <span>' + (st.beat_at ? '발송기 마지막 신호 ' + fmt.ago(st.beat_at) + (st.beat_msg ? ' · ' + esc(st.beat_msg) : '') : '발송기가 아직 연결되지 않았어요') + '</span>';
+  }
   async function renderNewOffer(el, gid, editId) {
     var o = null;
     if (editId) {
       if (demo()) o = DEMO.offers.find(function (x) { return x.id === editId; });
       else { var r = await O.sb.from('cat_sm_offers').select('*').eq('id', editId).maybeSingle(); o = r.data; }
     }
-    o = o || { title: '', group_id: gid || '', brand: '브라이트비드', template: TPL, link_mode: 'each', link_url: '' };
-    el.innerHTML = '<div class="head"><div><a class="back" href="#/offers">' + icon('chev') + '협업 제안</a><h1>' + (o.id ? '제안 이어서 쓰기' : '새 제안') + '</h1><p>문구를 정하고 [미리보기]로 한 사람씩 확인한 뒤 [보내기]를 눌러야 대기열에 들어가요</p></div></div>' +
-      '<div class="card m-sellers-of"><form onsubmit="return false">' +
-      '<div class="row2"><div class="field"><label>제안 이름<span class="req">*</span></label><input class="input" name="title" maxlength="80" placeholder="예: 12월 콤부차 공구 제안" value="' + esc(o.title) + '"></div>' +
-      '<div class="field"><label>보낼 그룹<span class="req">*</span></label><select class="input" name="group_id"><option value="">그룹 고르기</option>' + S.groups.map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === o.group_id ? ' selected' : '') + '>' + esc(g.name) + ' (' + g.n + '명)</option>'; }).join('') + '</select></div></div>' +
+    o = o || { title: '', group_id: gid || '', brand: '브라이트비드', template: TPL, link_mode: 'none', link_url: '', image_url: '' };
+    var st = await loadSettings();
+    var g0 = S.groups.find(function (x) { return x.id === o.group_id; });
+    var NO = { mode: g0 && g0.memo === DIRECT ? 'direct' : 'group', picked: [], members: [], img: o.image_url || '' };
+    var groups = S.groups.filter(function (g) { return g.memo !== DIRECT || g.id === o.group_id; });
+    el.innerHTML = '<div class="head"><div><a class="back" href="#/offers">' + icon('chev') + '협업 제안</a><h1>' + (o.id ? '제안 이어서 쓰기' : '새 제안') + '</h1><p>받는 사람과 문구를 정하고 [미리보기]로 한 사람씩 확인한 뒤 [보내기]를 눌러야 대기열에 들어가요</p></div></div>' +
+      '<div class="m-sellers-ofgrid"><div class="card m-sellers-of"><form onsubmit="return false">' +
+      '<div class="field"><label>제안 이름<span class="req">*</span></label><input class="input" name="title" maxlength="80" placeholder="예: 12월 콤부차 공구 제안" value="' + esc(o.title) + '"></div>' +
+      '<div class="field"><label>발송 계정</label><div class="m-sellers-sline" data-sender>' + senderLine(st) + '</div></div>' +
+      '<div class="field"><label>받는 사람<span class="req">*</span></label><div class="seg m-sellers-mode"><button type="button" data-mode="group">그룹에서 고르기</button><button type="button" data-mode="direct">직접 선택</button></div>' +
+      '<div data-gbox><select class="input" name="group_id"><option value="">그룹 고르기</option>' + groups.map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === o.group_id ? ' selected' : '') + '>' + esc(g.name) + ' (' + g.n + '명)</option>'; }).join('') + '</select>' +
+      '<small class="muted">그룹은 인플루언서 리스트에서 사람을 체크한 뒤 [그룹에 담기]로 만들어요</small></div>' +
+      '<div data-dbox hidden><div class="m-sellers-dsearch"><input class="input" data-q placeholder="이름 · 인스타 아이디로 찾아 더하기" autocomplete="off"><div class="m-sellers-dres" data-res hidden></div></div></div></div>' +
       '<div class="row2"><div class="field"><label>브랜드 ({브랜드} 자리)</label><input class="input" name="brand" maxlength="40" value="' + esc(o.brand || '') + '"></div>' +
-      '<div class="field"><label>링크 ({링크} 자리)</label><select class="input" name="link_mode">' + opts([['each', '사람마다 전용 카탈로그 링크 (방문 · 제안서 추적)'], ['fixed', '모두 같은 링크'], ['none', '링크 없음']], o.link_mode) + '</select></div></div>' +
+      '<div class="field"><label>링크 ({링크} 자리)</label><select class="input" name="link_mode">' + opts([['none', '링크 없음'], ['each', '사람마다 전용 카탈로그 링크 (방문 추적)'], ['fixed', '모두 같은 링크']], o.link_mode) + '</select></div></div>' +
       '<div class="field" data-fixed' + (o.link_mode === 'fixed' ? '' : ' hidden') + '><label>링크 주소</label><input class="input" name="link_url" maxlength="300" placeholder="https://" value="' + esc(o.link_url || '') + '"></div>' +
+      '<div class="field"><label>DM 에 붙일 사진 1장 <small class="muted">글을 보낸 뒤 같은 대화방에 사진이 가요</small></label><div class="m-sellers-img" data-img></div></div>' +
       '<div class="field"><label>문구 틀<span class="cnt" data-cnt>0/1500</span></label><div class="chips m-sellers-ins">' + ['{이름}', '{아이디}', '{브랜드}', '{링크}'].map(function (t) { return '<button type="button" class="chip" data-ins="' + t + '">' + t + '</button>'; }).join('') + '</div>' +
       '<textarea class="input m-sellers-tpl" name="template" maxlength="1500">' + esc(o.template) + '</textarea></div>' +
       '<div class="notice">같은 사람에게 같은 제안 · 같은 문구 틀은 한 번만 가요. 보류 · 거래종료 셀러, 쉬는 기간 안에 다른 제안을 받은 사람, 이미 답장한 사람은 저절로 빠져요.</div>' +
       '<div class="gate-err" data-err hidden></div>' +
-      '<div class="m-sellers-ofacts"><button class="btn" type="button" data-act="draft">초안 저장</button><button class="btn pri" type="button" data-act="preview">' + icon('eye') + '미리보기</button></div></form></div>';
-    var f = $('form', el), cnt = $('[data-cnt]', el), ta = f.elements.template;
+      '<div class="m-sellers-ofacts"><button class="btn" type="button" data-act="draft">초안 저장</button><button class="btn pri" type="button" data-act="preview">' + icon('eye') + '미리보기</button></div></form></div>' +
+      '<aside class="card m-sellers-rcp"><div class="m-sellers-rcph"><b>받는 사람 <span class="num" data-rn>0</span>명</b><small class="muted" data-rhint></small></div><div class="m-sellers-rcpl" data-rl></div></aside></div>';
+    var f = $('form', el), cnt = $('[data-cnt]', el), ta = f.elements.template, rl = $('[data-rl]', el);
     var upd = function () { cnt.textContent = ta.value.length + '/1500'; ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; }; upd(); ta.oninput = upd;
     f.elements.link_mode.onchange = function () { $('[data-fixed]', el).hidden = this.value !== 'fixed'; };
+    function drawImg() {
+      $('[data-img]', el).innerHTML = (NO.img ? '<div class="m-sellers-imgp"><img src="' + esc(NO.img) + '" alt=""><button type="button" class="m-sellers-rcx" data-imgdel aria-label="사진 빼기">×</button></div>' : '') +
+        '<label class="m-sellers-imgadd">' + icon('plus') + '<span>파일 올리기</span><input type="file" accept="image/jpeg,image/png,image/webp" data-imgfile hidden></label>' +
+        '<button type="button" class="m-sellers-imgadd" data-imgpick>' + icon('box') + '<span>상품 사진에서</span></button>';
+    }
+    function drawRcp() {
+      var list = NO.mode === 'direct' ? NO.picked : NO.members;
+      $('[data-rn]', el).textContent = list.length.toLocaleString();
+      $('[data-rhint]', el).textContent = NO.mode === 'direct' ? '왼쪽에서 찾아 더하고 × 로 빼요' : (f.elements.group_id.value ? '고른 그룹의 사람들' : '');
+      rl.innerHTML = list.length ? list.slice(0, 600).map(function (m) { return rcpRow(m, NO.mode === 'direct'); }).join('') + (list.length > 600 ? '<p class="muted small">… 그 밖 ' + (list.length - 600) + '명</p>' : '')
+        : '<div class="empty">' + (NO.mode === 'direct' ? '왼쪽 검색칸에서 사람을 찾아 더해 주세요' : '그룹을 고르면 받는 사람이 여기 떠요') + '</div>';
+    }
+    async function loadMembers(id) {
+      if (!id) return [];
+      if (demo()) return (DEMO.members[id] || []).map(function (sid) { return DEMO.rows.find(function (x) { return x.id === sid; }); }).filter(Boolean);
+      var r = await O.sb.from('cat_sm_group_members').select('added_at, cat_sellers_master(' + RCP_COLS + ',deleted_at)').eq('group_id', id).order('added_at').limit(5000);
+      if (fail(r, '그룹 사람을 불러오지 못했어요')) return [];
+      return (r.data || []).map(function (x) { return x.cat_sellers_master; }).filter(function (m) { return m && !m.deleted_at; });
+    }
+    function setMode(m) {
+      NO.mode = m;
+      $$('[data-mode]', el).forEach(function (b) { b.classList.toggle('on', b.dataset.mode === m); });
+      $('[data-gbox]', el).hidden = m !== 'group'; $('[data-dbox]', el).hidden = m !== 'direct';
+      drawRcp();
+    }
+    f.elements.group_id.onchange = async function () { NO.members = await loadMembers(this.value); drawRcp(); };
+    var qt = null, q = $('[data-q]', el), res = $('[data-res]', el);
+    q.oninput = function () {
+      clearTimeout(qt); var v = q.value.trim().replace(/[%,()*\\]/g, '');
+      if (v.length < 1) { res.hidden = true; return; }
+      qt = setTimeout(async function () {
+        var rows = [];
+        if (demo()) rows = DEMO.rows.filter(function (x) { return (x.ig + ' ' + x.name).toLowerCase().indexOf(v.toLowerCase()) >= 0; }).slice(0, 20);
+        else { var r = await O.sb.from('cat_sellers_master').select(RCP_COLS).is('deleted_at', null).or('ig.ilike.%' + v + '%,name.ilike.%' + v + '%').order('followers', { ascending: false, nullsFirst: false }).limit(20); rows = r.data || []; }
+        NO.found = rows;
+        res.hidden = false;
+        res.innerHTML = rows.length ? rows.map(function (m) { var on = NO.picked.some(function (x) { return x.id === m.id; }); return '<button type="button" class="m-sellers-dhit' + (on ? ' on' : '') + '" data-add="' + esc(m.id) + '">' + rcpRow(m, false).replace(/<a class="m-sellers-rcgo"[\s\S]*?<\/a>/, '') + '<span class="m-sellers-dplus">' + (on ? '담김' : '＋ 더하기') + '</span></button>'; }).join('') : '<div class="empty small">찾는 사람이 없어요</div>';
+      }, 250);
+    };
+    document.addEventListener('click', function close(e) { if (!document.body.contains(el)) { document.removeEventListener('click', close); return; } if (!e.target.closest('.m-sellers-dsearch')) res.hidden = true; });
+    drawImg();
+    if (NO.mode === 'direct') NO.picked = await loadMembers(o.group_id);
+    else if (o.group_id) NO.members = await loadMembers(o.group_id);
+    setMode(NO.mode);
+    el.onchange = async function (e) {
+      if (!e.target.matches('[data-imgfile]') || !e.target.files[0]) return;
+      var file = e.target.files[0];
+      if (file.size > 8 * 1024 * 1024) { O.toast('8MB 넘는 사진은 못 올려요', true); return; }
+      try { NO.img = demo() ? URL.createObjectURL(file) : await BB.upload(file, 'dm'); drawImg(); O.toast('사진을 붙였어요'); } catch (err) { console.warn(err); O.toast('사진을 올리지 못했어요', true); }
+    };
     el.onclick = async function (e) {
       var ins = e.target.closest('[data-ins]');
       if (ins) { var s = ta.selectionStart || ta.value.length; ta.value = ta.value.slice(0, s) + ins.dataset.ins + ta.value.slice(ta.selectionEnd || s); ta.focus(); upd(); return; }
+      var md = e.target.closest('[data-mode]'); if (md) { setMode(md.dataset.mode); return; }
+      var add = e.target.closest('[data-add]');
+      if (add) { var m = (NO.found || []).find(function (x) { return x.id === add.dataset.add; }); if (m && !NO.picked.some(function (x) { return x.id === m.id; })) { NO.picked.push(m); drawRcp(); } add.classList.add('on'); var pl = add.querySelector('.m-sellers-dplus'); if (pl) pl.textContent = '담김'; return; }
+      var rm = e.target.closest('[data-rm]'); if (rm) { NO.picked = NO.picked.filter(function (x) { return x.id !== rm.dataset.rm; }); drawRcp(); return; }
+      if (e.target.closest('[data-imgdel]')) { NO.img = ''; drawImg(); return; }
+      if (e.target.closest('[data-imgpick]')) { pickProductImage(function (u) { NO.img = u; drawImg(); }); return; }
       var b = e.target.closest('[data-act]'); if (!b) return;
-      var saved = await saveOffer(o, f, $('[data-err]', el)); if (!saved) return;
+      var saved = await saveOffer(o, f, $('[data-err]', el), NO); if (!saved) return;
       o = saved;
       if (b.dataset.act === 'draft') { O.toast('초안을 저장했어요'); O.go('offers'); return; }
       previewOffer(o);
     };
   }
-  async function saveOffer(o, f, err) {
+  async function pickProductImage(done) {
+    var list = [];
+    if (!demo()) { var r = await O.sb.from('cat_products').select('name,images').eq('visible', true).order('updated_at', { ascending: false }).limit(300); list = (r.data || []).filter(function (p) { return p.images && p.images.length; }); }
+    var body = document.createElement('div');
+    body.innerHTML = list.length ? '<div class="m-sellers-pimg">' + list.map(function (p, i) { return '<button type="button" data-pi="' + i + '" title="' + esc(p.name) + '"><img src="' + esc(p.images[0]) + '" alt="" loading="lazy"><span>' + esc(p.name) + '</span></button>'; }).join('') + '</div>' : '<div class="empty">사진이 있는 상품이 없어요</div>';
+    O.modal({ title: '상품 사진에서 고르기', wide: true, body: body, actions: [{ label: '닫기' }] });
+    body.onclick = function (e) { var b = e.target.closest('[data-pi]'); if (!b) return; done(list[+b.dataset.pi].images[0]); var d = body.closest('dialog'); if (d) d.close(); O.toast('사진을 붙였어요'); };
+  }
+  async function saveOffer(o, f, err, NO) {
     var g = function (n) { return f.elements[n].value.trim(); };
     err.hidden = true;
-    var row = { title: g('title'), group_id: g('group_id') || null, brand: g('brand') || null, template: f.elements.template.value.trim(), link_mode: g('link_mode'), link_url: g('link_url') || null };
-    var bad = !row.title ? '제안 이름을 적어 주세요' : !row.group_id ? '보낼 그룹을 골라 주세요' : !row.template ? '문구를 적어 주세요'
+    var direct = NO && NO.mode === 'direct';
+    var row = { title: g('title'), group_id: direct ? (o.group_id || null) : (g('group_id') || null), brand: g('brand') || null, template: f.elements.template.value.trim(), link_mode: g('link_mode'), link_url: g('link_url') || null, image_url: NO ? (NO.img || null) : (o.image_url || null) };
+    var bad = !row.title ? '제안 이름을 적어 주세요' : direct ? (!NO.picked.length ? '받는 사람을 한 명 이상 더해 주세요' : '') : !row.group_id ? '보낼 그룹을 골라 주세요' : '';
+    bad = bad || (!row.template ? '문구를 적어 주세요'
       : row.link_mode === 'fixed' && !/^https?:\/\//.test(row.link_url || '') ? '링크 주소를 https:// 로 적어 주세요'
-        : row.link_mode !== 'none' && row.template.indexOf('{링크}') < 0 ? '문구에 {링크} 자리를 넣어 주세요 (링크 없음으로 바꾸거나)' : '';
+        : row.link_mode !== 'none' && row.template.indexOf('{링크}') < 0 ? '문구에 {링크} 자리를 넣어 주세요 (링크 없음으로 바꾸거나)' : '');
     if (bad) { err.hidden = false; err.textContent = bad; return null; }
     if (demo()) { if (o.id) Object.assign(o, row); else { o = Object.assign({ id: 'demo-o' + Date.now(), status: '초안', created_at: new Date().toISOString() }, row); DEMO.offers.unshift(o); } return o; }
+    if (direct) {   // 직접 고른 사람 → '제안 직접 선택' 그룹 (이 제안 전용 · 다음에도 그룹으로 다시 씀)
+      var cur = S.groups.find(function (x) { return x.id === row.group_id && x.memo === DIRECT; });
+      if (!cur) {
+        var nm = ('제안 · ' + row.title).slice(0, 52), ins = await O.sb.from('cat_sm_groups').insert({ name: nm, max_members: 5000, memo: DIRECT }).select().single();
+        if (ins.error && ins.error.code === '23505') ins = await O.sb.from('cat_sm_groups').insert({ name: (nm.slice(0, 44) + ' ' + new Date().toTimeString().slice(0, 8)), max_members: 5000, memo: DIRECT }).select().single();
+        if (ins.error) { err.hidden = false; err.textContent = '받는 사람을 저장하지 못했어요: ' + ins.error.message; return null; }
+        cur = ins.data; S.groups.unshift(Object.assign({ n: 0 }, cur));
+      }
+      var ids = NO.picked.map(function (x) { return x.id; });
+      var del = await O.sb.from('cat_sm_group_members').delete().eq('group_id', cur.id).not('seller_id', 'in', '(' + ids.join(',') + ')');
+      var add = await O.sb.rpc('cat_sm_group_add', { p_group: cur.id, p_ids: ids });
+      if (del.error || add.error) { err.hidden = false; err.textContent = '받는 사람을 저장하지 못했어요: ' + (del.error || add.error).message; return null; }
+      row.group_id = cur.id;
+    }
     var r = o.id ? await O.sb.from('cat_sm_offers').update(row).eq('id', o.id).select().single() : await O.sb.from('cat_sm_offers').insert(row).select().single();
     if (r.error) { err.hidden = false; err.textContent = '저장하지 못했어요: ' + r.error.message; return null; }
     return r.data;

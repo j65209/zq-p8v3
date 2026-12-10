@@ -163,6 +163,10 @@ create unique index if not exists cat_sm_dm_once on public.cat_sm_dm (offer_id, 
 create unique index if not exists cat_sm_dm_tpl_once on public.cat_sm_dm (lower(ig), tpl_hash);
 create index if not exists cat_sm_dm_status on public.cat_sm_dm (status, id);
 
+-- 12-10 사장님 "dm에 첨부할 사진" — 제안마다 사진 1장 (글을 보낸 뒤 같은 대화방에 사진)
+alter table public.cat_sm_offers add column if not exists image_url text;
+alter table public.cat_sm_dm add column if not exists image_url text;
+
 create table if not exists public.cat_sm_settings (
   id int primary key default 1 check (id = 1),
   send_on boolean not null default false,          -- 처음은 꺼짐 — 사장님이 켜야 실제로 나감
@@ -316,8 +320,8 @@ begin
       end if;
       lnk := 'https://brightbeed.kr/c/?t=' || tok;
     end if;
-    insert into public.cat_sm_dm (offer_id, seller_id, ig, tpl_hash, text)
-      values (o.id, m.id, lower(m.ig), h, public._cat_sm_fill(o.template, m, o.brand, lnk))
+    insert into public.cat_sm_dm (offer_id, seller_id, ig, tpl_hash, text, image_url)
+      values (o.id, m.id, lower(m.ig), h, public._cat_sm_fill(o.template, m, o.brand, lnk), nullif(trim(o.image_url), ''))
       on conflict do nothing;
     if found then added := added + 1; else skipped := skipped + 1; end if;
   end loop;
@@ -535,7 +539,7 @@ begin
   if d.id is null then raise exception 'DM 줄이 없어요'; end if;
   if p_status = '보냄' then
     if d.status in ('보냄','답장') then return; end if;
-    update public.cat_sm_dm set status = '보냄', sent_at = now(), error = null, thread = coalesce(p_thread, thread) where id = p_id;
+    update public.cat_sm_dm set status = '보냄', sent_at = now(), error = p_error, thread = coalesce(p_thread, thread) where id = p_id;   -- 글은 나갔는데 사진만 못 보낸 경우 error 에 남김
     update public.cat_sellers_master set last_contact_at = now(), updated_by = '수집기' where id = d.seller_id;
     insert into public.cat_sellers_master_log (seller_id, by, action, changes) values (d.seller_id, '발송기', 'DM 보냄', jsonb_build_object('offer', d.offer_id, 'dm', d.id));
   elsif p_status = '답장' then
