@@ -2,8 +2,8 @@
    BB.ready 가 끝나면 BB.admin(관리자 여부)과 BB.content(사이트 문구)를 쓸 수 있다. */
 (function () {
   'use strict';
-  var URL = 'https://jyrguzogbuurfuopvrvl.supabase.co';
-  var KEY = 'sb_publishable_nTPb9jMgmPksQ0XrX3FcMQ_uHjv4vJ3';
+  var URL = 'https://cekwwzyhmlolovyxfmpf.supabase.co';
+  var KEY = 'sb_publishable_gzCoMQccPNdu8Mr9_2sanw_s8W7gNgN';
   var BB = window.BB = { admin: false, content: {}, ok: false };
 
   if (!window.supabase) {                      // CDN 이 막혔을 때도 화면은 빈칸 템플릿으로 뜨게 둔다

@@ -1,8 +1,8 @@
 /* 받는 분 정산서 (로그인 없음) — ?t=<토큰> 으로 gb_settle_open 함수만 부른다. ?t=demo 는 시연 모드(예시 숫자). */
 (function () {
   'use strict';
-  var SB_URL = 'https://jyrguzogbuurfuopvrvl.supabase.co';
-  var SB_KEY = 'sb_publishable_nTPb9jMgmPksQ0XrX3FcMQ_uHjv4vJ3';
+  var SB_URL = 'https://cekwwzyhmlolovyxfmpf.supabase.co';
+  var SB_KEY = 'sb_publishable_gzCoMQccPNdu8Mr9_2sanw_s8W7gNgN';
   var XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
   var app = document.getElementById('app');
   var dlBtn = document.getElementById('dlBtn');

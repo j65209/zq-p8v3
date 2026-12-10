@@ -1,5 +1,5 @@
 -- 공구 오피스 (/office) · 수신자 카탈로그 (/c) — 2026-12-10
--- 공구 제안관 Supabase(jyrguzogbuurfuopvrvl) SQL 편집기에 그대로 실행. 여러 번 실행해도 안전하다.
+-- 공구 오피스 Supabase(cekwwzyhmlolovyxfmpf, beaduniverse 계정 · 12-10 새로 만듦) SQL 편집기에 그대로 실행. 여러 번 실행해도 안전하다.
 -- 관리자 = 기존 cat_admins (PIN 로그인, BB.login). 수신자는 로그인 없이 토큰 RPC 로만 읽는다.
 
 -- 1) 상품 칸 넓히기: 옵션별 가격 · 배송 · 반품 · 인기
