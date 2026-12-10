@@ -223,6 +223,7 @@
     if (entered) return;
     $('#gate').remove(); document.body.classList.remove('locked'); $('#app').hidden = false;
     if (localStorage.getItem('office-side-mini') === '1') document.body.classList.add('side-mini');
+    sideMode(localStorage.getItem('office-side-mode') || 'auto');
     entered = true;
     if (!location.hash || location.hash === '#' || location.hash === '#/') history.replaceState(null, '', '#/catalog');
     $('#view').innerHTML = '<div class="card empty"><b>불러오는 중…</b></div>';
@@ -230,6 +231,14 @@
     route();
     loadModules();
   }
+  // 왼쪽 메뉴 (12-10 사장님 "마우스오버로 자동 · 수동, 기본은 자동") — 자동: 아이콘만 두고 마우스를 올리면 위로 펼쳐짐(화면을 밀지 않음) · 수동: 접기 단추로 직접
+  function sideMode(m) {
+    m = m === 'manual' ? 'manual' : 'auto';
+    document.body.classList.toggle('side-auto', m === 'auto');
+    $('#sideMode').querySelectorAll('[data-m]').forEach(function (b) { b.classList.toggle('on', b.dataset.m === m); });
+    try { localStorage.setItem('office-side-mode', m); } catch (e) { }
+  }
+  $('#sideMode').addEventListener('click', function (e) { var b = e.target.closest('[data-m]'); if (b) sideMode(b.dataset.m); });
   $('#sideToggle').addEventListener('click', function () {
     var on = document.body.classList.toggle('side-mini'); localStorage.setItem('office-side-mini', on ? '1' : '0');
   });

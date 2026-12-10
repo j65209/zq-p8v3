@@ -76,6 +76,26 @@ body.side-mini .side .brand span, body.side-mini .side .sec, body.side-mini .nav
 body.side-mini .nav { justify-content: center; }
 body.side-mini .side .brand { justify-content: center; padding-left: 0; padding-right: 0; }
 body.side-mini #sideToggle svg { transform: rotate(180deg); }
+/* 메뉴 자동 · 수동 (12-10) */
+.side-mode { cursor: default; }
+.side-mode:hover { background: none; }
+.side-mode .seg { display: inline-flex; margin-left: 6px; background: var(--line-2); border-radius: 7px; padding: 2px; }
+.side-mode .seg button { border: 0; background: none; font: inherit; font-size: 12px; font-weight: 700; color: var(--ink-3); padding: 3px 9px; border-radius: 5px; cursor: pointer; }
+.side-mode .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+@media (min-width: 861px) {
+  body.side-auto { --side: 72px; }
+  body.side-auto #sideToggle { display: none; }
+  body.side-auto .main { margin-left: 72px; }
+  body.side-auto .side { position: fixed; left: 0; top: 0; bottom: 0; z-index: 40; width: 72px; overflow: hidden; transition: width .15s ease .05s, box-shadow .15s; }
+  body.side-auto .side:hover { width: 236px; box-shadow: 10px 0 30px rgba(15, 23, 42, .10); transition-delay: .12s; }
+  body.side-auto .side .nav { padding-left: 15px; }
+  body.side-auto .side .brand { padding-left: 9px; }
+  body.side-auto .side .sec { transition: opacity .1s; }
+  body.side-auto .side:not(:hover) .sec { opacity: 0; }
+  body.side-auto .side:not(:hover) .nav span, body.side-auto .side:not(:hover) .nav .cnt, body.side-auto .side:not(:hover) .brand span { opacity: 0; }
+  body.side-auto.side-mini .side .brand span, body.side-auto.side-mini .side .sec, body.side-auto.side-mini .nav span { display: revert; }
+}
+@media (max-width: 860px) { .side-mode { display: none !important; } }
 
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .top { position: sticky; top: 0; z-index: 20; height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 28px; background: rgba(255, 255, 255, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
@@ -89,7 +109,7 @@ body.side-mini #sideToggle svg { transform: rotate(180deg); }
 .dot-av { width: 30px; height: 30px; border-radius: 50%; background: var(--pri); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
 
 .banner { margin: 16px 28px 0; padding: 11px 14px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-weight: 600; font-size: 13px; display: flex; gap: 8px; align-items: center; border: 1px solid #f6dfae; }
-.view { padding: 24px 28px 80px; max-width: 1400px; width: 100%; }
+.view { padding: 24px 28px 80px; max-width: 1760px; width: 100%; }
 
 /* ---------- 공통 조각 ---------- */
 .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }

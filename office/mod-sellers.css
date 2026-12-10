@@ -56,7 +56,8 @@ select.input.m-sellers-st { width: auto; min-width: 92px; padding: 5px 26px 5px 
 .m-sellers-dm { width: 100%; }
 .m-sellers-of { padding: 20px; max-width: 860px; }
 .m-sellers-ins { margin-bottom: 8px; }
-.m-sellers-tpl { min-height: 200px; line-height: 1.6; }
+textarea.input.m-sellers-tpl { min-height: 420px; line-height: 1.7; font-size: 15px; padding: 14px 16px; }
+@media (max-width: 720px) { textarea.input.m-sellers-tpl { min-height: 320px; } }
 .m-sellers-ofacts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .m-sellers-pv { display: flex; flex-direction: column; gap: 12px; max-height: 52vh; overflow: auto; padding-right: 4px; }
 .m-sellers-pvh { font-size: 13px; margin-bottom: 4px; }

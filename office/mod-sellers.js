@@ -754,7 +754,7 @@
       '<div class="gate-err" data-err hidden></div>' +
       '<div class="m-sellers-ofacts"><button class="btn" type="button" data-act="draft">초안 저장</button><button class="btn pri" type="button" data-act="preview">' + icon('eye') + '미리보기</button></div></form></div>';
     var f = $('form', el), cnt = $('[data-cnt]', el), ta = f.elements.template;
-    var upd = function () { cnt.textContent = ta.value.length + '/1500'; }; upd(); ta.oninput = upd;
+    var upd = function () { cnt.textContent = ta.value.length + '/1500'; ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; }; upd(); ta.oninput = upd;
     f.elements.link_mode.onchange = function () { $('[data-fixed]', el).hidden = this.value !== 'fixed'; };
     el.onclick = async function (e) {
       var ins = e.target.closest('[data-ins]');
