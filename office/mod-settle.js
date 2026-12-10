@@ -1461,5 +1461,5 @@
     badge: function () { return D.loaded ? D.samples.filter(function (s) { return (s.ship_status || 'ready') === 'ready'; }).length : 0; } });
   O.register({ id: 'settle', group: 'gonggu', title: '정산', icon: ico('won'), order: 30, routes: ['settle'], render: guard(renderSettle),
     badge: function () { return D.loaded ? D.settlements.filter(function (s) { return (s.status === 'confirmed' || s.status === 'sent') && s.pay_due_date && s.pay_due_date <= today(); }).length : 0; } });
-  O.register({ id: 'stats', group: 'gonggu', title: '통계', icon: ico('chart'), order: 40, routes: ['stats'], render: guard(renderStats) });
+  O.register({ id: 'stats', group: 'gonggu', title: '통계', icon: ico('chart'), order: 40, routes: ['stats', 'vendor-margin'], render: guard(renderStats) });   // vendor-margin = 옛 벤더팀 '공구 진행 · 셀러 순위' 주소 (12-10 통계로 합침)
 })();

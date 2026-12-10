@@ -41,9 +41,6 @@
   };
   var early = document.querySelector('.m-gb-our:not(.m-gb-hist)');   // 통계를 먼저 그린 뒤 이 모듈이 늦게 붙은 경우
   if (early && !early.firstChild) OFFICE.statsTop(early, document.querySelector('.m-gb-hist'));
-  // '공구 진행 · 셀러 순위' 는 통계로 합침 (12-10) — 옛 주소로 오면 통계로
-  function oldMargin() { if (location.hash.indexOf('#/vendor-margin') === 0) location.replace('#/stats'); }
-  oldMargin(); window.addEventListener('hashchange', oldMargin);
   ['sales', 'analysis', 'withdraw', 'wht'].forEach(function (k, i) {
     OFFICE.register({ id: 'vendor-' + k, group: 'vendor', order: i + 1, title: TITLES[k], icon: I[k], routes: [ROUTES[k]], render: page(k) });
   });
