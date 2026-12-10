@@ -154,3 +154,4 @@
   .m-gb-final b { font-size: 26px; }
   .m-gb-ch-h .m-gb-sel { max-width: 100%; flex: 1; }
 }
+.m-gb-our { margin-bottom: 16px; } .m-gb-our:empty { display: none; }
