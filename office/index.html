@@ -9,7 +9,7 @@
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
-<link rel="stylesheet" href="office.css?v=202612104">
+<link rel="stylesheet" href="office.css?v=202612141">
 </head>
 <body class="locked">
 
@@ -22,9 +22,19 @@
     <div class="pin">
       <input inputmode="numeric" maxlength="4" aria-label="PIN 1"><input inputmode="numeric" maxlength="4" aria-label="PIN 2"><input inputmode="numeric" maxlength="4" aria-label="PIN 3"><input inputmode="numeric" maxlength="4" aria-label="PIN 4">
     </div>
+    <div class="gate-wait-msg"><span class="gate-spin"></span>들어가는 중…</div>
     <div class="gate-err" id="gateErr" hidden></div>
   </form>
 </div>
+<script>
+/* 입장 기록이 있으면 PIN 칸 대신 '들어가는 중…', 없으면 바로 PIN 칸에 커서 (12-14) */
+(function () {
+  var saved = false;
+  try { saved = !!(localStorage.getItem('bb-catalog-auth-v2') || localStorage.getItem('bb_office_pin')); } catch (e) { }
+  if (saved) document.body.classList.add('gate-wait');
+  else { var b = document.querySelector('#gateForm .pin input'); if (b) b.focus(); }
+})();
+</script>
 
 <div class="app" id="app" hidden>
   <aside class="side">
@@ -157,7 +167,7 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="../assets/db.js?v=202612101"></script>
-<script src="office.js?v=202612103"></script>
+<script src="../assets/db.js?v=202612141"></script>
+<script src="office.js?v=202612141"></script>
 </body>
 </html>

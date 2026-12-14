@@ -224,7 +224,17 @@
     });
     inp.addEventListener('keydown', function (e) { if (e.key === 'Backspace' && !inp.value && boxes[i - 1]) boxes[i - 1].focus(); });
   });
-  BB.ready.then(function () { if (BB.admin) enter(); else gateReset(); });
+  // 입장 판단은 관리자 여부만 보고 바로 (문구는 안 기다림) · 세션이 풀렸으면 저장된 PIN 으로 조용히 다시 입장 · 4초 넘게 걸리면 PIN 칸을 보여 줌 (12-14)
+  function gateShow() { document.body.classList.remove('gate-wait'); if (!entered) gateReset(); }
+  var gateSlow = setTimeout(gateShow, 4000);
+  (BB.authReady || BB.ready).then(async function () {
+    if (!BB.admin) {
+      var saved = ''; try { saved = localStorage.getItem('bb_office_pin') || ''; } catch (e) { }
+      if (/^\d{4}$/.test(saved)) { try { await BB.login(saved); } catch (e) { try { localStorage.removeItem('bb_office_pin'); } catch (e2) { } } }
+    }
+    clearTimeout(gateSlow);
+    if (BB.admin) enter(); else gateShow();
+  });
 
   async function enter() {
     if (entered) return;

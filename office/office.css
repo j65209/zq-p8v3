@@ -53,6 +53,11 @@ svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none;
 .pin input { width: 54px; height: 62px; text-align: center; font-size: 24px; font-weight: 700; border: 1px solid var(--line); border-radius: 10px; background: #fff; outline: none; -webkit-text-security: disc; }
 .pin input:focus { border-color: var(--pri); box-shadow: 0 0 0 3px var(--pri-soft); }
 .pin input:disabled { background: var(--line-2); }
+.gate-wait-msg { display: none; align-items: center; justify-content: center; gap: 10px; height: 62px; color: var(--ink-3); font-size: 14px; font-weight: 600; }
+.gate-spin { width: 18px; height: 18px; border: 2px solid var(--line); border-top-color: var(--pri); border-radius: 50%; animation: gspin .7s linear infinite; }
+@keyframes gspin { to { transform: rotate(360deg); } }
+body.gate-wait .gate-card .pin, body.gate-wait .gate-card p { display: none; }
+body.gate-wait .gate-wait-msg { display: flex; }
 .gate-err { margin-top: 16px; color: var(--bad); font-size: 13px; font-weight: 600; }
 .shake { animation: shake .4s; }
 @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }

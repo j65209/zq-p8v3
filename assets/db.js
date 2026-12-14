@@ -7,24 +7,30 @@
   var BB = window.BB = { admin: false, content: {}, ok: false };
 
   if (!window.supabase) {                      // CDN 이 막혔을 때도 화면은 빈칸 템플릿으로 뜨게 둔다
-    BB.ready = Promise.resolve(BB);
+    BB.ready = BB.authReady = Promise.resolve(BB);
     return;
   }
   var sb = BB.sb = window.supabase.createClient(URL, KEY, {
     auth: { persistSession: true, autoRefreshToken: true, storageKey: 'bb-catalog-auth-v2' }   // v2: 전용 프로젝트로 옮기면서 예전 세션은 버린다
   });
 
-  BB.ready = (async function () {
+  // 관리자 여부(authReady)와 사이트 문구를 따로 동시에 받는다 — PIN 화면이 문구를 기다리지 않게 (12-14 사장님 "빠르게 반응")
+  BB.authReady = (async function () {
     try {
       var s = await sb.auth.getSession();
       if (s.data.session) { var r = await sb.rpc('cat_is_admin'); BB.admin = r.data === true; }
-      var c = await sb.from('cat_content').select('key,value');
-      (c.data || []).forEach(function (row) { BB.content[row.key] = row.value; });
-      BB.ok = !c.error;
     } catch (e) { console.warn('[BB] 연결 실패', e); }
     document.body.classList.toggle('is-admin', BB.admin);
     return BB;
   })();
+  var contentReady = (async function () {
+    try {
+      var c = await sb.from('cat_content').select('key,value');
+      (c.data || []).forEach(function (row) { BB.content[row.key] = row.value; });
+      BB.ok = !c.error;
+    } catch (e) { console.warn('[BB] 연결 실패', e); }
+  })();
+  BB.ready = Promise.all([BB.authReady, contentReady]).then(function () { return BB; });
 
   async function callLogin(body) {
     var r = await fetch(URL + '/functions/v1/catalog-admin-login', {
