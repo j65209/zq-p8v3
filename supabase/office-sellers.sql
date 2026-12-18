@@ -167,6 +167,9 @@ create index if not exists cat_sm_dm_status on public.cat_sm_dm (status, id);
 alter table public.cat_sm_offers add column if not exists image_url text;
 alter table public.cat_sm_dm add column if not exists image_url text;
 
+-- 12-18 사장님 "협업 제안 예약 발송" — 보낼 때를 정해 두면 그 시각 전에는 발송기가 안 꺼냄 (비우면 바로)
+alter table public.cat_sm_offers add column if not exists send_at timestamptz;
+
 create table if not exists public.cat_sm_settings (
   id int primary key default 1 check (id = 1),
   send_on boolean not null default false,          -- 처음은 꺼짐 — 사장님이 켜야 실제로 나감
@@ -502,7 +505,7 @@ $$;
 revoke all on function public.cat_sm_field_counts(text) from public, anon;
 grant execute on function public.cat_sm_field_counts(text) to authenticated;
 
--- 발송기: 보낼 DM 꺼내기 — 스위치 켜짐 · 하루 한도 · 간격 · 제안이 '보내는 중' 일 때만.
+-- 발송기: 보낼 DM 꺼내기 — 스위치 켜짐 · 하루 한도 · 간격 · 제안이 '보내는 중' 이고 예약 시각이 지났을 때만.
 --   꺼낸 줄은 '보내는 중' — 2시간 넘게 결과가 없으면 '실패(확인 필요)'로 돌림. 자동으로 다시 보내지 않음(같은 DM 두 번 막기)
 create or replace function public.cat_sm_dm_claim(p_key text, p_n int default 1) returns setof public.cat_sm_dm
 language plpgsql security definer set search_path = public as $$
@@ -523,6 +526,7 @@ begin
   update public.cat_sm_dm d set status = '보내는 중', claimed_at = now(), tries = d.tries + 1
   where d.id in (
     select d2.id from public.cat_sm_dm d2 join public.cat_sm_offers o on o.id = d2.offer_id and o.status = '보내는 중' and o.deleted_at is null
+      and (o.send_at is null or o.send_at <= now())   -- 예약 시각 전이면 안 꺼냄
     join public.cat_sellers_master m on m.id = d2.seller_id and m.deleted_at is null and m.status not in ('보류','거래종료')
     where d2.status = '대기' order by d2.id limit least(greatest(p_n, 1), 1, s.day_max - today)
     for update of d2 skip locked)

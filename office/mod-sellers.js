@@ -992,9 +992,10 @@
         var mine = d.dms.filter(function (x) { return x.offer_id === o.id; }), n = function (s) { return mine.filter(function (x) { return s.indexOf(x.status) >= 0; }).length; };
         var g = S.groups.find(function (x) { return x.id === o.group_id; });
         var tr = '<tr data-id="' + esc(o.id) + '" class="' + (OF.open[o.id] ? 'open' : '') + '"><td class="first"><div class="stack"><b><button class="m-sellers-tlink" type="button" data-act="toggle">' + esc(o.title) + '</button></b><small>' + esc(o.brand || '') + (o.link_mode === 'each' ? ' · 사람마다 링크' : o.link_mode === 'fixed' ? ' · 고정 링크' : '') + '</small></div></td>' +
-          '<td data-l="그룹">' + esc(g ? g.name : '–') + '</td><td data-l="상태">' + offerBadge(o.status) + '</td>' +
+          '<td data-l="그룹">' + esc(g ? g.name : '–') + '</td><td data-l="상태">' + offerBadge(o.status, o) + '</td>' +
           '<td data-l="대기" class="r num">' + n(['대기', '보내는 중']) + '</td><td data-l="보냄" class="r num">' + n(['보냄', '답장']) + '</td><td data-l="답장" class="r num">' + n(['답장']) + '</td><td data-l="실패" class="r num">' + n(['실패']) + '</td>' +
-          '<td data-l="보낸 날">' + (o.confirmed_at ? fmt.date(o.confirmed_at) : '–') + '</td><td data-l="" class="r"><div class="acts">' +
+          '<td data-l="보낸 날">' + (o.send_at && (o.status === '초안' || isLater(o)) ? '<span class="nowrap">예약 ' + esc(atText(o.send_at)) + '</span>' : o.confirmed_at ? fmt.date(o.confirmed_at) : '–') + '</td><td data-l="" class="r"><div class="acts">' +
+          (o.status !== '끝' && o.status !== '초안' && isLater(o) ? '<button class="btn sm" type="button" data-act="resched">예약 바꾸기</button><button class="btn sm" type="button" data-act="sendnow">지금 보내기</button>' : '') +
           (o.status === '초안' ? '<a class="btn sm pri" href="#/offers?new=' + esc(o.group_id || '') + '&edit=' + esc(o.id) + '">이어서 쓰기</a>' : '') +
           (o.status === '보내는 중' ? '<button class="btn sm" type="button" data-act="pause">멈춤</button>' : '') +
           (o.status === '멈춤' ? '<button class="btn sm" type="button" data-act="resume">다시 보내기</button><button class="btn sm" type="button" data-act="cancel">남은 대기 취소</button>' : '') +
@@ -1004,7 +1005,23 @@
         return tr;
       }).join('') + '</tbody></table></div>';
   }
-  function offerBadge(s) { return '<span class="badge ' + ({ 초안: '', '보내는 중': 'pri', 멈춤: 'warn', 끝: 'ok' }[s] || '') + '">' + esc(s) + '</span>'; }
+  function offerBadge(s, o) {
+    if (s === '보내는 중' && o && isLater(o)) return '<span class="badge warn">예약</span>';
+    return '<span class="badge ' + ({ 초안: '', '보내는 중': 'pri', 멈춤: 'warn', 끝: 'ok' }[s] || '') + '">' + esc(s) + '</span>';
+  }
+  // 12-18 예약 발송 — send_at 이 지금보다 뒤면 발송기가 그 시각까지 안 꺼냄
+  function isLater(o) { return !!(o && o.send_at && new Date(o.send_at) > Date.now()); }
+  function atText(iso) { var d = new Date(iso), p2 = function (n) { return (n < 10 ? '0' : '') + n; }; return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+  function toLocalInput(iso) { var d = iso ? new Date(iso) : new Date(Date.now() + 3600e3), p2 = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+  function pickTime(title, iso, done) {
+    var body = document.createElement('div');
+    body.innerHTML = '<div class="field"><label>보낼 때</label><input class="input" type="datetime-local" data-at value="' + toLocalInput(iso) + '"></div><div class="gate-err" data-err hidden></div>';
+    O.modal({ title: title, body: body, actions: [{ label: '닫기' }, { label: '예약 저장', primary: true, onClick: async function (cl) {
+      var v = $('[data-at]', body).value, t = v ? new Date(v) : null, er = $('[data-err]', body);
+      if (!t || isNaN(t) || t <= Date.now()) { er.hidden = false; er.textContent = '지금보다 뒤 시각을 골라 주세요'; return; }
+      await done(t.toISOString()); cl();
+    } }] });
+  }
   function dmTable(list) {
     if (!list.length) return '<p class="muted small" style="margin:0">아직 대기열에 들어간 DM 이 없어요</p>';
     return '<table class="mini m-sellers-dm"><thead><tr><th>받는 사람</th><th>결과</th><th>보낸 때</th><th>내용 · 답장</th></tr></thead><tbody>' + list.map(function (x) {
@@ -1027,6 +1044,11 @@
       return saveSettings(v);
     }
     if (!o) return;
+    if (act === 'resched') return pickTime('예약 바꾸기 — ' + o.title, o.send_at, function (at) { return patchOffer(o, { send_at: at }, '예약: ' + atText(at) + ' 부터 보내요'); });
+    if (act === 'sendnow') {
+      if (!(await O.confirm('지금 보낼까요?', '예약을 풀고 바로 대기열에서 하나씩 보내요 (하루 최대 · 간격은 그대로).', '지금 보내기'))) return;
+      return patchOffer(o, { send_at: null }, '예약을 풀었어요 — 바로 보내기 시작해요');
+    }
     if (act === 'pause' || act === 'resume') return patchOffer(o, { status: act === 'pause' ? '멈춤' : '보내는 중' }, act === 'pause' ? '멈췄어요 — 남은 DM 이 나가지 않아요' : '다시 보내요');
     if (act === 'cancel') {
       if (!(await O.confirm('남은 대기를 취소할까요?', '아직 안 나간 DM 을 모두 취소해요. 취소한 사람에게는 이 제안이 다시 가지 않아요.', '취소하기'))) return;
@@ -1077,7 +1099,7 @@
     o = o || { title: '', group_id: gid || '', brand: '브라이트비드', template: TPL, link_mode: 'none', link_url: '', image_url: '' };
     var st = await loadSettings();
     var g0 = S.groups.find(function (x) { return x.id === o.group_id; });
-    var NO = { mode: g0 && g0.memo === DIRECT ? 'direct' : 'group', picked: [], members: [], img: o.image_url || '' };
+    var NO = { mode: g0 && g0.memo === DIRECT ? 'direct' : 'group', picked: [], members: [], img: o.image_url || '', when: o.send_at ? 'later' : 'now' };
     var groups = S.groups.filter(function (g) { return g.memo !== DIRECT || g.id === o.group_id; });
     el.innerHTML = '<div class="head"><div><a class="back" href="#/offers">' + icon('chev') + '협업 제안</a><h1>' + (o.id ? '제안 이어서 쓰기' : '새 제안') + '</h1><p>받는 사람과 문구를 정하고 [미리보기]로 한 사람씩 확인한 뒤 [보내기]를 눌러야 대기열에 들어가요</p></div></div>' +
       '<div class="m-sellers-ofgrid"><div class="card m-sellers-of"><form onsubmit="return false">' +
@@ -1090,6 +1112,8 @@
       '<div class="row2"><div class="field"><label>브랜드 ({브랜드} 자리)</label><input class="input" name="brand" maxlength="40" value="' + esc(o.brand || '') + '"></div>' +
       '<div class="field"><label>링크 ({링크} 자리)</label><select class="input" name="link_mode">' + opts([['none', '링크 없음'], ['each', '사람마다 전용 카탈로그 링크 (방문 추적)'], ['fixed', '모두 같은 링크']], o.link_mode) + '</select></div></div>' +
       '<div class="field" data-fixed' + (o.link_mode === 'fixed' ? '' : ' hidden') + '><label>링크 주소</label><input class="input" name="link_url" maxlength="300" placeholder="https://" value="' + esc(o.link_url || '') + '"></div>' +
+      '<div class="field"><label>보내는 때</label><div class="seg m-sellers-mode"><button type="button" data-when="now">바로 보내기</button><button type="button" data-when="later">예약 보내기</button></div>' +
+      '<div data-atbox hidden><input class="input" type="datetime-local" name="send_at" value="' + toLocalInput(o.send_at) + '"><small class="muted">이 시각부터 하루 최대 · 간격을 지켜 하나씩 나가요. 그 전에는 대기열에만 있어요</small></div></div>' +
       '<div class="field"><label>DM 에 붙일 사진 1장 <small class="muted">글을 보낸 뒤 같은 대화방에 사진이 가요</small></label><div class="m-sellers-img" data-img></div></div>' +
       '<div class="field"><label>문구 틀<span class="cnt" data-cnt>0/1500</span></label><div class="chips m-sellers-ins">' + ['{이름}', '{아이디}', '{브랜드}', '{링크}'].map(function (t) { return '<button type="button" class="chip" data-ins="' + t + '">' + t + '</button>'; }).join('') + '</div>' +
       '<textarea class="input m-sellers-tpl" name="template" maxlength="1500">' + esc(o.template) + '</textarea></div>' +
@@ -1119,6 +1143,12 @@
       if (fail(r, '그룹 사람을 불러오지 못했어요')) return [];
       return (r.data || []).map(function (x) { return x.cat_sellers_master; }).filter(function (m) { return m && !m.deleted_at; });
     }
+    function setWhen(w) {
+      NO.when = w;
+      $$('[data-when]', el).forEach(function (b) { b.classList.toggle('on', b.dataset.when === w); });
+      $('[data-atbox]', el).hidden = w !== 'later';
+    }
+    setWhen(NO.when);
     function setMode(m) {
       NO.mode = m;
       $$('[data-mode]', el).forEach(function (b) { b.classList.toggle('on', b.dataset.mode === m); });
@@ -1154,6 +1184,7 @@
       var ins = e.target.closest('[data-ins]');
       if (ins) { var s = ta.selectionStart || ta.value.length; ta.value = ta.value.slice(0, s) + ins.dataset.ins + ta.value.slice(ta.selectionEnd || s); ta.focus(); upd(); return; }
       var md = e.target.closest('[data-mode]'); if (md) { setMode(md.dataset.mode); return; }
+      var wh = e.target.closest('[data-when]'); if (wh) { setWhen(wh.dataset.when); return; }
       var add = e.target.closest('[data-add]');
       if (add) { var m = (NO.found || []).find(function (x) { return x.id === add.dataset.add; }); if (m && !NO.picked.some(function (x) { return x.id === m.id; })) { NO.picked.push(m); drawRcp(); } add.classList.add('on'); var pl = add.querySelector('.m-sellers-dplus'); if (pl) pl.textContent = '담김'; return; }
       var rm = e.target.closest('[data-rm]'); if (rm) { NO.picked = NO.picked.filter(function (x) { return x.id !== rm.dataset.rm; }); drawRcp(); return; }
@@ -1179,7 +1210,10 @@
     err.hidden = true;
     var direct = NO && NO.mode === 'direct';
     var row = { title: g('title'), group_id: direct ? (o.group_id || null) : (g('group_id') || null), brand: g('brand') || null, template: f.elements.template.value.trim(), link_mode: g('link_mode'), link_url: g('link_url') || null, image_url: NO ? (NO.img || null) : (o.image_url || null) };
+    if (NO) { var at = NO.when === 'later' && f.elements.send_at.value ? new Date(f.elements.send_at.value) : null; row.send_at = at && !isNaN(at) ? at.toISOString() : null; }
+    var later = NO && NO.when === 'later';
     var bad = !row.title ? '제안 이름을 적어 주세요' : direct ? (!NO.picked.length ? '받는 사람을 한 명 이상 더해 주세요' : '') : !row.group_id ? '보낼 그룹을 골라 주세요' : '';
+    bad = bad || (later && !row.send_at ? '예약 시각을 골라 주세요' : later && new Date(row.send_at) <= Date.now() ? '예약 시각은 지금보다 뒤여야 해요' : '');
     bad = bad || (!row.template ? '문구를 적어 주세요'
       : row.link_mode === 'fixed' && !/^https?:\/\//.test(row.link_url || '') ? '링크 주소를 https:// 로 적어 주세요'
         : row.link_mode !== 'none' && row.template.indexOf('{링크}') < 0 ? '문구에 {링크} 자리를 넣어 주세요 (링크 없음으로 바꾸거나)' : '');
@@ -1216,9 +1250,9 @@
       if (fail(r, '미리보기를 만들지 못했어요')) return;
       rows = r.data || [];
     }
-    var go = rows.filter(function (x) { return !x.skip; }), skip = rows.filter(function (x) { return x.skip; });
+    var go = rows.filter(function (x) { return !x.skip; }), skip = rows.filter(function (x) { return x.skip; }), later = isLater(o);
     var body = document.createElement('div');
-    body.innerHTML = '<p style="margin:0 0 10px"><b>' + go.length + '명</b>에게 보내요' + (skip.length ? ' · <span class="muted">' + skip.length + '명은 빠져요</span>' : '') + '</p>' +
+    body.innerHTML = '<p style="margin:0 0 10px"><b>' + go.length + '명</b>에게 ' + (later ? '<b>' + esc(atText(o.send_at)) + '</b> 부터 ' : '') + '보내요' + (skip.length ? ' · <span class="muted">' + skip.length + '명은 빠져요</span>' : '') + '</p>' +
       (go.length ? '<div class="m-sellers-pv">' + go.slice(0, 200).map(function (x) {
         return '<div class="m-sellers-pvi"><div class="m-sellers-pvh">' + igLink(x.ig) + ' <span class="muted small">' + esc(x.name || '') + ' · ' + short(x.followers) + '</span></div><div class="m-sellers-bubble">' + esc(x.text) + '</div></div>';
       }).join('') + (go.length > 200 ? '<p class="muted small">… 그 밖 ' + (go.length - 200) + '명</p>' : '') + '</div>' : '<div class="empty">보낼 사람이 없어요</div>') +
@@ -1227,13 +1261,14 @@
     O.modal({
       title: '미리보기 — ' + o.title, wide: true, body: body,
       actions: [{ label: '고치기' }, {
-        label: go.length + '명에게 보내기', primary: true, onClick: async function (cl) {
+        label: go.length + '명에게 ' + (later ? '예약하기' : '보내기'), primary: true, onClick: async function (cl) {
+          if (later && !isLater(o)) { O.toast('예약 시각이 지났어요 — [고치기]에서 다시 골라 주세요', true); return; }
           if (!go.length) { O.toast('보낼 사람이 없어요', true); return; }
-          if (!(await O.confirm(go.length + '명에게 보낼까요?', '대기열에 넣은 뒤에는 같은 사람에게 이 제안을 다시 보낼 수 없어요. 남은 대기는 [멈춤] · [남은 대기 취소]로 막을 수 있어요.', '보내기'))) return;
+          if (!(await O.confirm(go.length + '명에게 ' + (later ? atText(o.send_at) + ' 부터 보낼까요?' : '보낼까요?'), (later ? '그 시각 전에는 나가지 않아요. 목록에서 [예약 바꾸기] · [멈춤]으로 바꿀 수 있어요. ' : '') + '대기열에 넣은 뒤에는 같은 사람에게 이 제안을 다시 보낼 수 없어요. 남은 대기는 [멈춤] · [남은 대기 취소]로 막을 수 있어요.', '보내기'))) return;
           if (demo()) { demoNote(); cl(); O.go('offers'); return; }
           var r = await O.sb.rpc('cat_sm_offer_send', { p_offer: o.id, p_by: '관리자' });
           if (fail(r, '대기열에 넣지 못했어요')) return;
-          O.toast(r.data.queued + '명 대기열에 넣었어요' + (r.data.skipped ? ' · ' + r.data.skipped + '명 건너뜀' : ''));
+          O.toast(r.data.queued + '명 ' + (later ? atText(o.send_at) + ' 예약했어요' : '대기열에 넣었어요') + (r.data.skipped ? ' · ' + r.data.skipped + '명 건너뜀' : ''));
           cl(); O.go('offers');
         }
       }]
